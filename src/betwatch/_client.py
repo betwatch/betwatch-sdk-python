@@ -193,9 +193,9 @@ class Stream:
                     self._response = self._open_with_retry()
                 try:
                     for sse in iter_sse(self._response.iter_bytes()):
+                        frame = frame_from_sse(sse)
                         if sse.id is not None:
                             self.cursor = sse.id
-                        frame = frame_from_sse(sse)
                         if self._reporter is not None and frame is None and sse.event == "ping":
                             # Swallowed as data, but during a bootstrap a ping is
                             # the proof the connection is alive rather than hung.
@@ -351,9 +351,9 @@ class AsyncStream:
                     self._response = await self._open_with_retry()
                 try:
                     async for sse in aiter_sse(self._response.aiter_bytes()):
+                        frame = frame_from_sse(sse)
                         if sse.id is not None:
                             self.cursor = sse.id
-                        frame = frame_from_sse(sse)
                         if self._reporter is not None and frame is None and sse.event == "ping":
                             # Swallowed as data, but during a bootstrap a ping is
                             # the proof the connection is alive rather than hung.

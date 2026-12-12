@@ -162,6 +162,81 @@ def test_malformed_known_frame_is_not_downgraded_to_unknown() -> None:
     assert raised.value.cursor == "cur_bad"
 
 
+def test_resume_replays_a_withdrawal_that_failed_to_decode(monkeypatch) -> None:
+    import json
+
+    import httpx
+
+    from betwatch import Betwatch
+
+    quote = {
+        "id": "odd_1",
+        "eventId": "evt_1",
+        "entrantId": "ent_1",
+        "key": "win",
+        "source": {"id": "sportsbet", "name": "Sportsbet", "kind": "bookmaker"},
+        "state": "available",
+        "price": 3.4,
+    }
+    snapshot = json.loads(_snapshot_bytes("cur_rest"))
+    snapshot["odds"] = [quote]
+    withdrawn = {**quote, "state": "withdrawn", "price": None}
+    clear = b"event: odds\nid: cur_clear\ndata: " + json.dumps(withdrawn).encode() + b"\n\n"
+    streams = {
+        "cur_rest": b'event: sync\nid: cur_sync\ndata: {"cursor":"cur_sync"}\n\n'
+        b'event: ping\nid: cur_ping\ndata: {"cursor":"cur_ping"}\n\n'
+        + clear.replace(b'"eventId"', b'"missing"'),
+        "cur_ping": clear + clear.replace(b"cur_clear", b"cur_repeat"),
+    }
+
+    def send(request: httpx.Request, **kwargs) -> httpx.Response:
+        if request.url.path == "/v2/events/evt_1/snapshot":
+            return httpx.Response(200, json=snapshot, request=request)
+        assert request.url.path == "/v2/stream"
+        assert request.url.params["snapshot"] == "none"
+        assert request.url.params["event"] == "evt_1"
+        assert request.url.params["source"] == "sportsbet"
+        return httpx.Response(
+            200, content=streams[request.headers["Last-Event-ID"]], request=request
+        )
+
+    with Betwatch(api_key="offline") as client:
+        monkeypatch.setattr(client._raw, "send", send)
+        card = client.events.snapshot("evt_1", source="sportsbet")
+        with client.follow(card, reconnect=False) as live:
+            with pytest.raises(StreamDecodeError) as exc:
+                for frame in live:
+                    assert frame.type == "sync"
+            assert exc.value.cursor == "cur_clear"
+            assert card.price("ent_1", "sportsbet") == 3.4
+            checkpoint = live.continuation
+        assert checkpoint is not None
+        assert checkpoint.cursor == "cur_ping"
+        with client.follow(checkpoint, reconnect=False) as resumed:
+            assert [card.apply(frame) for frame in resumed] == [True, False]
+            assert resumed.cursor == "cur_repeat"
+        assert card.price("ent_1", "sportsbet") is None
+
+
+async def test_async_failed_frame_keeps_the_snapshot_position(monkeypatch) -> None:
+    import httpx
+
+    from betwatch import AsyncBetwatch, StreamContinuation
+
+    async def send(request: httpx.Request, **kwargs) -> httpx.Response:
+        return httpx.Response(
+            200, content=b"event: odds\nid: cur_bad\ndata: {}\n\n", request=request
+        )
+
+    async with AsyncBetwatch(api_key="offline") as client:
+        monkeypatch.setattr(client._raw, "send", send)
+        start = StreamContinuation(cursor="cur_rest", event=["evt_1"])
+        async with client.follow(start, reconnect=False) as live:
+            with pytest.raises(StreamDecodeError):
+                await anext(aiter(live))
+            assert live.cursor == "cur_rest"
+
+
 def test_valid_future_frame_remains_forward_compatible() -> None:
     from betwatch import UnknownFrame
 
