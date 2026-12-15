@@ -91,8 +91,30 @@ Scratched runners carry `runner.racing.scratched_at` and the late-scratching
 `runner.racing.deduction`. Exchange quotes carry `quote.exchange` with back and
 lay ladders and the Betfair `market_id` / `selection_id`.
 
-Add `include="history"` to `client.odds.list(event=race.id, include="history")`
-for each source's price fluctuations.
+### Betfair results and price history (API 2.7)
+
+Current odds omit closed markets. Use REST with `include="history"` after settlement:
+
+```python
+for row in client.odds.iter(event=race.id, source="betfair", include="history"):
+    book = row.exchange
+    if book is not None:
+        print(row.entrant_id, row.key, book.starting_price, book.matched, book.market_matched)
+        print(book.back_history, book.lay_history, book.last_history)
+```
+
+Each win or place market has its own BSP. `near_starting_price` and
+`far_starting_price` are projections. Matched totals are in GBP minor units
+(`amount_cents`); count `market_matched` once per market. Missing totals are
+`None`, including some races settled before 7 December 2026. Ladder sizes in
+`back` and `lay` are unmatched offers.
+
+Use the explicit histories above for charts. The legacy `row.history` selects
+back for win and lay for place. A zero in `last_history` clears the last trade.
+Stream replay covers at most 30 minutes. Start a fresh REST snapshot after expiry.
+
+For bookmaker links and Apollo race IDs, read `client.events.retrieve(race.id).links`.
+Each link has a `source_id`, optional `url` and a list of `native_ids`.
 
 ### Compact comparisons and recent form (API 2.4)
 

@@ -12,12 +12,14 @@ def test_event_round_trips_camel_json_and_dumps_for_pandas() -> None:
     raw = (
         b'{"id":"evt_1","sport":"thoroughbred","name":"R1","startAt":"2026-08-14T04:00:00Z",'
         b'"status":"open","venueId":"ven_1","meetingId":"mtg_1","racing":{"raceNumber":1},'
+        b'"links":[{"sourceId":"palmerbet","nativeIds":["uuid"]}],'
         b'"updatedAt":"2026-08-14T03:00:00Z"}'
     )
     event = msgspec.json.decode(raw, type=Event)
     assert event.id == "evt_1"
     assert event.start_at == datetime(2026, 8, 14, 4, 0, tzinfo=UTC)
     assert event.racing.race_number == 1
+    assert event.links[0].native_ids == ["uuid"] and event.links[0].url is None
     dumped = event.to_dict()
     assert dumped["id"] == "evt_1"
     assert dumped["venueId"] == "ven_1"
@@ -238,6 +240,36 @@ def test_contract_2_1_racing_and_exchange_fields_decode() -> None:
     assert odds.exchange is not None
     assert (odds.exchange.market_id, odds.exchange.selection_id) == ("1.234", 5678)
     assert odds.exchange.back[0].size == 120.5
+    assert odds.exchange.matched is None and odds.exchange.starting_price is None
+
+
+def test_settled_place_exchange_preserves_each_history_and_volume_changes() -> None:
+    from betwatch import ChangeTracker, Odds
+    from betwatch._base_client import decode_model
+    from betwatch.types import Money
+
+    raw = (
+        b'{"id":"odd_1.a","eventId":"evt_1","key":"place","state":"settled",'
+        b'"source":{"id":"betfair","name":"Betfair","kind":"exchange"},'
+        b'"exchange":{"marketState":"closed","outcomeState":"winner","startingPrice":2.32,'
+        b'"matched":{"amountCents":1234,"currency":"GBP"},'
+        b'"marketMatched":{"amountCents":56789,"currency":"GBP"},'
+        b'"backHistory":[{"price":2.3,"updatedAt":"2026-12-14T01:00:00Z"}],'
+        b'"layHistory":[{"price":2.4,"updatedAt":"2026-12-14T01:00:00Z"}],'
+        b'"lastHistory":[{"price":0,"updatedAt":"2026-12-14T01:00:00Z"}]}}'
+    )
+    row = decode_model("/v2/odds/odd_1.a", raw, Odds)
+    exchange = row.exchange
+    assert exchange is not None and exchange.starting_price == 2.32
+    assert exchange.matched == Money(amount_cents=1234, currency="GBP")
+    assert exchange.market_matched == Money(amount_cents=56789, currency="GBP")
+    assert exchange.back_history[0].price == 2.3
+    assert exchange.lay_history[0].price == 2.4
+    assert exchange.last_history[0].price == 0
+    tracker = ChangeTracker()
+    assert tracker.changed(row)
+    assert not tracker.changed(decode_model("/v2/odds/odd_1.a", raw, Odds))
+    assert tracker.changed(decode_model("/v2/odds/odd_1.a", raw.replace(b"1234", b"1235"), Odds))
 
 
 def test_event_snapshot_apply_upserts_live_frames() -> None:

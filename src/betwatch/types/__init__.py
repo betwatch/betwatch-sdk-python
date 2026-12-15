@@ -37,6 +37,7 @@ from .enums import (
 from .event import (
     Dividend,
     Event,
+    EventLink,
     EventPage,
     EventRacing,
     EventResult,
@@ -96,6 +97,7 @@ __all__ = [
     "EntryStates",
     "Event",
     "EventFrame",
+    "EventLink",
     "EventPage",
     "EventRacing",
     "EventResult",

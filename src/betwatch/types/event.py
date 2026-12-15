@@ -63,6 +63,12 @@ class EventRacing(Model):
     dividends: list[Dividend] = []
 
 
+class EventLink(Model):
+    source_id: str
+    url: str | None = None
+    native_ids: list[str] = []
+
+
 class Event(Model):
     id: str
     sport: Sport
@@ -77,6 +83,7 @@ class Event(Model):
     result: EventResult | None = None
     coverage: list[Coverage] | None = None
     updated_at: datetime | None = None
+    links: list[EventLink] = []
 
     @property
     def is_open(self) -> bool:

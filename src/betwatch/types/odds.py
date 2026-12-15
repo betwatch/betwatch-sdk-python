@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from .common import Model, PriceLevel
+from .common import Model, Money, PriceLevel
 from .enums import ExchangeMarketState, ExchangeOutcomeState, MarketKey, OddsState
 from .page import Page
 from .source import Source
@@ -17,6 +17,31 @@ class Exchange(Model):
     last: float | None = None
     market_id: str | None = None
     selection_id: int | None = None
+    starting_price: float | None = None
+    near_starting_price: float | None = None
+    far_starting_price: float | None = None
+    matched: Money | None = None
+    market_matched: Money | None = None
+    traded_volume: list[PriceLevel] = []
+    sp_back_stake_taken: list[PriceLevel] = []
+    sp_lay_liability_taken: list[PriceLevel] = []
+    adjustment_factor: float | None = None
+    handicap: float | None = None
+    removal_date: str | None = None
+    bsp_reconciled: bool | None = None
+    market_base_rate: float | None = None
+    discount_allowed: bool | None = None
+    cross_matching: bool | None = None
+    bet_delay: int | None = None
+    market_version: int | None = None
+    market_complete: bool | None = None
+    runners_voidable: bool | None = None
+    number_of_winners: int | None = None
+    number_of_runners: int | None = None
+    number_of_active_runners: int | None = None
+    back_history: list[OddsHistoryItem] = []
+    lay_history: list[OddsHistoryItem] = []
+    last_history: list[OddsHistoryItem] = []
 
 
 class OddsHistoryItem(Model):

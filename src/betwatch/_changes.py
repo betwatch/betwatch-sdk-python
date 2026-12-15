@@ -38,7 +38,7 @@ _Key: TypeAlias = tuple[str | int | None, ...]
 def _identity(item: Any) -> tuple[_Key, Any] | None:
     """The thing's identity, and the state that makes it 'changed'."""
     if isinstance(item, Odds):
-        return (("odds", item.id), (item.price, item.state))
+        return (("odds", item.id), (item.price, item.state, item.exchange))
     if isinstance(item, StreamEvent):
         return ("event", item.id), (item.status, item.start_at)
     if isinstance(item, Entrant):
