@@ -1,3 +1,9 @@
+## [2.0.0b8](https://github.com/betwatch/betwatch-sdk-python/releases/tag/v2.0.0b8) - 2026-12-15
+
+### Features
+
+- Expose Betfair BSP, matched volume, exchange histories and bookmaker race links ([a6c632c](https://github.com/betwatch/betwatch-sdk-python/commit/a6c632c90d05ca4d2597b1235c50410d73879bb4))
+
 ## [2.0.0b7](https://github.com/betwatch/betwatch-sdk-python/releases/tag/v2.0.0b7) - 2026-10-31
 
 ### Features
