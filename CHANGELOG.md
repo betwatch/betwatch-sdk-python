@@ -1,3 +1,13 @@
+## [2.0.0b9](https://github.com/betwatch/betwatch-sdk-python/releases/tag/v2.0.0b9) - 2026-12-15
+
+### Features
+
+- Default to zstd compression across REST and SSE (API 2.9.0) ([828d105](https://github.com/betwatch/betwatch-sdk-python/commit/828d105467ac9c1973374cf7dba867f5c5ea5bcd))
+
+### Performance
+
+- Harden beta SDK performance, streaming reliability, and API 2.8.0 alignment ([35928d7](https://github.com/betwatch/betwatch-sdk-python/commit/35928d7ecb5007395eb59a47203b890596525aff))
+
 ## [2.0.0b8](https://github.com/betwatch/betwatch-sdk-python/releases/tag/v2.0.0b8) - 2026-12-15
 
 ### Features
