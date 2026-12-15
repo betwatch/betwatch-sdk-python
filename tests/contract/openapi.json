@@ -2289,6 +2289,9 @@
           "id": {
             "type": "string"
           },
+          "result": {
+            "$ref": "#/components/schemas/PublicEventResult"
+          },
           "startAt": {
             "format": "date-time",
             "type": "string"
@@ -19225,6 +19228,24 @@
                 "gzip"
               ],
               "type": "string"
+            }
+          },
+          {
+            "description": "Data frames to deliver, repeated or comma-separated. Defaults to all. odds includes snapshot odds_set. Control frames always arrive. Bootstrap again before adding frame types.",
+            "explode": true,
+            "in": "query",
+            "name": "frames",
+            "schema": {
+              "items": {
+                "enum": [
+                  "event",
+                  "entrant",
+                  "odds",
+                  "coverage"
+                ],
+                "type": "string"
+              },
+              "type": "array"
             }
           },
           {

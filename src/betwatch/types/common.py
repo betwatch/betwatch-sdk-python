@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any, TypeVar
+from datetime import UTC, datetime
+from typing import Any
 
 import msgspec
-
-T = TypeVar("T")
 
 
 class Model(msgspec.Struct, omit_defaults=True, kw_only=True, rename="camel", gc=False):
@@ -48,6 +47,14 @@ def as_sequence(value: Sequence[str] | str | None) -> list[str] | None:
     if isinstance(value, str):
         return [value]
     return list(value)
+
+
+def format_time(value: datetime | str | None, *, name: str) -> str | None:
+    if value is None or isinstance(value, str):
+        return value
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError(f"{name} must be timezone-aware")
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 class Money(Model):

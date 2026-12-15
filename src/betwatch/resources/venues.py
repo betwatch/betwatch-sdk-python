@@ -3,7 +3,8 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Iterator, Sequence
 from typing import TYPE_CHECKING
 
-from .._base_client import list_query
+from .._base_client import list_query, path_segment
+from ..types.enums import RequestSport
 from ..types.venue import Venue, VenuePage
 from ._pagination import awalk, walk
 
@@ -18,7 +19,7 @@ class Venues:
     def list(
         self,
         *,
-        sport: Sequence[str] | str | None = None,
+        sport: Sequence[RequestSport] | RequestSport | None = None,
         country: Sequence[str] | str | None = None,
         after: str | None = None,
         before: str | None = None,
@@ -33,7 +34,7 @@ class Venues:
     def iter(
         self,
         *,
-        sport: Sequence[str] | str | None = None,
+        sport: Sequence[RequestSport] | RequestSport | None = None,
         country: Sequence[str] | str | None = None,
         limit: int | None = None,
     ) -> Iterator[Venue]:
@@ -54,7 +55,7 @@ class Venues:
         return walk(fetch)
 
     def retrieve(self, id: str) -> Venue:
-        return self._client._get("/v2/venues/" + id, None, Venue)
+        return self._client._get("/v2/venues/" + path_segment(id), None, Venue)
 
 
 class AsyncVenues:
@@ -64,7 +65,7 @@ class AsyncVenues:
     async def list(
         self,
         *,
-        sport: Sequence[str] | str | None = None,
+        sport: Sequence[RequestSport] | RequestSport | None = None,
         country: Sequence[str] | str | None = None,
         after: str | None = None,
         before: str | None = None,
@@ -76,10 +77,10 @@ class AsyncVenues:
             VenuePage,
         )
 
-    async def iter(
+    def iter(
         self,
         *,
-        sport: Sequence[str] | str | None = None,
+        sport: Sequence[RequestSport] | RequestSport | None = None,
         country: Sequence[str] | str | None = None,
         limit: int | None = None,
     ) -> AsyncIterator[Venue]:
@@ -97,8 +98,7 @@ class AsyncVenues:
                 after=after,
             )
 
-        async for row in awalk(fetch):
-            yield row
+        return awalk(fetch)
 
     async def retrieve(self, id: str) -> Venue:
-        return await self._client._aget("/v2/venues/" + id, None, Venue)
+        return await self._client._aget("/v2/venues/" + path_segment(id), None, Venue)

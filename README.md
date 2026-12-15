@@ -31,7 +31,8 @@ pip install --pre betwatch
 `betwatch==2.0.0b5`.
 
 Python 3.11+. The only dependencies are `httpx` and `msgspec`.
-`pip install "betwatch[pandas]"` adds pandas for `to_records()` users.
+`pip install "betwatch[pandas]"` adds pandas for `to_records()` users, and
+`pip install "betwatch[zstd]"` enables `compress="zstd"` on streams.
 
 ## Authenticate
 
@@ -216,7 +217,29 @@ with client.follow(card) as live:
 ```
 
 `client.watch(race.id)` does the snapshot and the follow in one call, and takes
-a fresh snapshot by itself if the server ever asks for one.
+a fresh snapshot by itself if the server ever asks for one. Pass `on_resync=`
+to be notified with the replacement `EventSnapshot` whenever that happens.
+
+### Live results, frame filters, and stream compression (API 2.8)
+
+Stream `event` frames carry `frame.data.result` (`EventResult`) when placings
+arrive or change; `card.apply(frame)` replaces `card.event.result` when
+present and preserves the existing result on status-only frames.
+
+To receive only a subset of data frames (without receiving odds ticks, for
+example), pass `frames=` to `stream()`, `follow()`, or `watch()`:
+
+```python
+with client.stream(scope, frames=("event", "entrant")) as live:
+    for frame in live:
+        ...
+```
+
+To reduce SSE bandwidth on busy streams, opt in to wire compression with
+`compress="gzip"` (built in) or `compress="zstd"` (requires
+`pip install "betwatch[zstd]"`), either per stream or as the client default
+`Betwatch(stream_compression="gzip")`. The server may fall back to an
+uncompressed stream under load; the SDK handles either transparently.
 
 ### A whole raceday on one connection
 

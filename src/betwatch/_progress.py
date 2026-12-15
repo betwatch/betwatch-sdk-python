@@ -99,33 +99,36 @@ class BootstrapReporter:
     """Calls `callback` every `interval` seconds until stopped.
 
     Reports from a daemon thread so a blocked iterator still produces output.
-    `record()` is called from the iterating thread; `Counter` increments under
-    the GIL are safe enough here, and a report one frame stale is harmless.
     """
 
     def __init__(self, callback: ProgressCallback, *, interval: float = DEFAULT_INTERVAL) -> None:
         self._callback = callback
         self._interval = interval
         self._state = _State()
+        self._lock = threading.Lock()
         self._done = threading.Event()
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
-        if self._thread is None:
+        if self._thread is None and not self._done.is_set():
             self._thread = threading.Thread(target=self._run, daemon=True)
             self._thread.start()
 
     def record(self, name: str) -> None:
-        self._state.record(name)
+        with self._lock:
+            self._state.record(name)
 
     def record_ping(self) -> None:
-        self._state.pings += 1
+        with self._lock:
+            self._state.pings += 1
 
     def record_restart(self) -> None:
         """The connection dropped before `sync`; everything counted is gone."""
-        self._state.restarts += 1
-        self._state.counts.clear()
-        self._emit(self._state.snapshot())
+        with self._lock:
+            self._state.restarts += 1
+            self._state.counts.clear()
+            snap = self._state.snapshot()
+        self._emit(snap)
 
     def stop(self, *, synced: bool = False) -> None:
         """Idempotent. On `synced`, emits one final report."""
@@ -136,16 +139,20 @@ class BootstrapReporter:
         if thread is not None:
             thread.join(timeout=1.0)
         if synced:
-            self._emit(self._state.snapshot(synced=True))
+            with self._lock:
+                snap = self._state.snapshot(synced=True)
+            self._emit(snap)
 
     def _run(self) -> None:
         while not self._done.wait(self._interval):
-            self._emit(self._state.snapshot())
+            with self._lock:
+                snap = self._state.snapshot()
+            self._emit(snap)
 
     def _emit(self, progress: StreamProgress) -> None:
         try:
             self._callback(progress)
-        except Exception:  # noqa: BLE001 - a reporter must never kill the stream
+        except Exception:  # a reporter must never kill the stream
             pass
 
 
@@ -157,8 +164,8 @@ class AsyncBootstrapReporter(BootstrapReporter):
         self._task: asyncio.Task[None] | None = None
 
     def start(self) -> None:
-        if self._task is None:
-            self._task = asyncio.ensure_future(self._arun())
+        if self._task is None and not self._done.is_set():
+            self._task = asyncio.create_task(self._arun())
 
     def stop(self, *, synced: bool = False) -> None:
         if self._done.is_set():
@@ -168,7 +175,9 @@ class AsyncBootstrapReporter(BootstrapReporter):
         if task is not None:
             task.cancel()
         if synced:
-            self._emit(self._state.snapshot(synced=True))
+            with self._lock:
+                snap = self._state.snapshot(synced=True)
+            self._emit(snap)
 
     async def _arun(self) -> None:
         try:
@@ -176,6 +185,8 @@ class AsyncBootstrapReporter(BootstrapReporter):
                 await asyncio.sleep(self._interval)
                 if self._done.is_set():
                     return
-                self._emit(self._state.snapshot())
+                with self._lock:
+                    snap = self._state.snapshot()
+                self._emit(snap)
         except asyncio.CancelledError:  # pragma: no cover - shutdown path
             return

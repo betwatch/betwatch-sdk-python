@@ -157,6 +157,186 @@ def test_rest_zero_retries_surfaces_first_status() -> None:
         client.close()
 
 
+def test_rest_200_ok_does_not_double_decode_json(monkeypatch: pytest.MonkeyPatch) -> None:
+    from betwatch import _base_client
+
+    json_calls = 0
+    orig_safe_json = _base_client.safe_json
+
+    def counting_safe_json(resp: httpx.Response) -> Any:
+        nonlocal json_calls
+        json_calls += 1
+        return orig_safe_json(resp)
+
+    monkeypatch.setattr("betwatch._client.safe_json", counting_safe_json)
+    monkeypatch.setattr("betwatch._base_client.safe_json", counting_safe_json)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b'{"items":[]}')
+
+    with Betwatch(
+        api_key="test_key_0001",
+        base_url="http://localhost:8888",
+        max_retries=2,
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        page = client.sources.list()
+    assert not page.items
+    assert json_calls == 0
+
+
+def test_rest_updates_rate_limit_on_retried_response(monkeypatch: pytest.MonkeyPatch) -> None:
+    responses = [
+        httpx.Response(
+            503,
+            content=b'{"code":"unavailable","detail":"busy"}',
+            headers={"X-RateLimit-Limit": "120", "X-RateLimit-Remaining": "5"},
+        ),
+        httpx.Response(200, content=b'{"items":[]}'),
+    ]
+    monkeypatch.setattr("betwatch._client.time.sleep", lambda _: None)
+    with Betwatch(
+        api_key="test_key_0001",
+        base_url="http://localhost:8888",
+        max_retries=1,
+        transport=httpx.MockTransport(lambda _: responses.pop(0)),
+    ) as client:
+        client.sources.list()
+        assert client.rate_limit is not None
+        assert client.rate_limit.remaining == 5
+
+
+def test_rest_oversized_retry_after_fails_fast(monkeypatch: pytest.MonkeyPatch) -> None:
+    from betwatch import RateLimitError
+
+    calls = 0
+    slept: list[float] = []
+    monkeypatch.setattr("betwatch._client.time.sleep", slept.append)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            429,
+            content=b'{"code":"rate_limited","detail":"slow down"}',
+            headers={"Retry-After": "120"},
+        )
+
+    with Betwatch(
+        api_key="test_key_0001",
+        base_url="http://localhost:8888",
+        max_retries=2,
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with pytest.raises(RateLimitError) as caught:
+            client.sources.list()
+    assert calls == 1
+    assert slept == []
+    assert caught.value.retry_after == 120.0
+
+
+def test_path_ids_are_percent_encoded_and_non_empty() -> None:
+    seen_paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_paths.append(request.url.raw_path.decode())
+        return httpx.Response(
+            200,
+            content=b'{"id":"evt_1","sport":"thoroughbred","name":"R1",'
+            b'"startAt":"2026-08-15T04:00:00Z","status":"open"}',
+        )
+
+    with Betwatch(
+        api_key="test_key_0001",
+        base_url="http://localhost:8888",
+        max_retries=0,
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        client.events.retrieve("evt_1/bad?api_key=leak#frag")
+        with pytest.raises(ValueError, match="non-empty"):
+            client.events.retrieve("   ")
+
+    assert seen_paths == ["/v2/events/evt_1%2Fbad%3Fapi_key%3Dleak%23frag"]
+
+
+def test_http_client_injection_blocks_redirects_and_preserves_ownership() -> None:
+    from betwatch import UnexpectedRedirectError
+
+    seen_hosts: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_hosts.append(request.url.host)
+        return httpx.Response(302, headers={"location": "https://evil.example/steal"})
+
+    external = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True)
+    with Betwatch(
+        api_key="secret_token_9999",
+        base_url="http://localhost:8888",
+        max_retries=0,
+        http_client=external,
+    ) as client:
+        assert "secret_token_9999" not in repr(client)
+        with pytest.raises(UnexpectedRedirectError) as caught:
+            client.sources.list()
+        assert caught.value.location == "https://evil.example/steal"
+    assert seen_hosts == ["localhost"]
+    assert not external.is_closed
+    external.close()
+
+    with pytest.raises(ValueError, match="at most one"):
+        Betwatch(
+            api_key="test_key_0001",
+            transport=httpx.MockTransport(handler),
+            http_client=httpx.Client(),
+        )
+
+
+def test_rest_resources_accept_aware_datetime_and_float_timeout() -> None:
+    from datetime import UTC, datetime
+
+    seen_params: list[dict[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_params.append(dict(request.url.params))
+        return httpx.Response(200, content=b'{"items":[]}')
+
+    with Betwatch(
+        api_key="test_key_0001",
+        base_url="http://localhost:8888",
+        timeout=5.0,
+        max_retries=0,
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        client.events.list(
+            start_from=datetime(2026, 12, 15, 4, 0, tzinfo=UTC),
+            start_to=datetime(2026, 12, 15, 8, 0, tzinfo=UTC),
+        )
+        with pytest.raises(ValueError, match="timezone-aware"):
+            client.events.list(start_from=datetime(2026, 12, 15, 4, 0))
+
+    assert seen_params == [{"startFrom": "2026-12-15T04:00:00Z", "startTo": "2026-12-15T08:00:00Z"}]
+
+
+async def test_async_iter_returns_direct_async_iterator() -> None:
+    import inspect
+
+    from betwatch import AsyncBetwatch
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b'{"items":[]}')
+
+    async with AsyncBetwatch(
+        api_key="test_key_0001",
+        base_url="http://localhost:8888",
+        timeout=5.0,
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        assert not inspect.iscoroutinefunction(client.events.iter)
+        assert not inspect.isasyncgenfunction(client.events.iter)
+        rows = [row async for row in client.events.iter()]
+        assert rows == []
+
+
 @pytest.mark.parametrize("value", [-1, True, 1.5])
 def test_max_retries_rejects_invalid_values(value: object) -> None:
     with pytest.raises(ValueError, match="max_retries"):

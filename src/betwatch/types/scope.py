@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import TypeVar, cast
 
+from .common import format_time
 from .enums import RequestMarket, RequestSport
 
 _T = TypeVar("_T", bound=str)
@@ -19,14 +20,6 @@ def _many(value: _T | Sequence[_T] | None, *, name: str) -> tuple[_T, ...]:
     if any("," in item for item in values):
         raise ValueError(f"{name} values must not contain commas")
     return values
-
-
-def _time(value: datetime | str | None, *, name: str) -> str | None:
-    if value is None or isinstance(value, str):
-        return value
-    if value.tzinfo is None or value.utcoffset() is None:
-        raise ValueError(f"{name} must be timezone-aware")
-    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -71,8 +64,8 @@ class RacingScope:
         object.__setattr__(self, "key", _many(key, name="key"))
         object.__setattr__(self, "entrant", _many(entrant, name="entrant"))
         object.__setattr__(self, "source", _many(source, name="source"))
-        object.__setattr__(self, "start_from", _time(start_from, name="start_from"))
-        object.__setattr__(self, "start_to", _time(start_to, name="start_to"))
+        object.__setattr__(self, "start_from", format_time(start_from, name="start_from"))
+        object.__setattr__(self, "start_to", format_time(start_to, name="start_to"))
 
     def _stream_filters(self) -> dict[str, tuple[str, ...] | str | None]:
         return {

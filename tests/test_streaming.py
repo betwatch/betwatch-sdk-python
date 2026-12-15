@@ -690,3 +690,459 @@ def test_decoder_is_independent_of_chunk_boundaries(eol: bytes) -> None:
     for size in (1, 2, 3, 5):
         chunks = [raw[i : i + size] for i in range(0, len(raw), size)]
         assert [(e.event, e.id, e.data) for e in iter_sse(iter(chunks))] == whole
+
+
+def test_sse_decoder_comment_keepalive_after_id_emits_no_empty_event() -> None:
+    raw = b'id: cur_1\nevent: ping\ndata: {"cursor":"cur_1"}\n\n: keepalive\n\n\n'
+    events = list(iter_sse(iter([raw])))
+    assert [(e.event, e.id) for e in events] == [("ping", "cur_1")]
+
+
+def test_stream_backoff_and_transport_retry_delay_never_overflow() -> None:
+    from betwatch._base_client import transport_retry_delay
+    from betwatch._client import _stream_backoff
+
+    for attempt in (0, 5, 100, 1024, 10_000):
+        b = _stream_backoff(attempt)
+        assert 0.0 <= b <= 8.0
+        d = transport_retry_delay(attempt)
+        assert 0.0 <= d <= 8.0
+
+
+def test_stream_open_rejects_3xx_204_and_non_sse_content_type() -> None:
+    import httpx
+
+    from betwatch import APIDecodeError, Betwatch, RacingScope, UnexpectedRedirectError
+
+    responses = [
+        httpx.Response(302, headers={"location": "https://other.example/v2/stream"}),
+        httpx.Response(204, content=b""),
+        httpx.Response(200, content=b"<html>oops</html>", headers={"content-type": "text/html"}),
+    ]
+    with Betwatch(
+        api_key="test_key_0001",
+        base_url="http://localhost:8888",
+        transport=httpx.MockTransport(lambda _: responses.pop(0)),
+    ) as client:
+        with pytest.raises(UnexpectedRedirectError) as redir:
+            with client.stream(RacingScope(event="evt_1"), reconnect=False):
+                pass
+        assert redir.value.location == "https://other.example/v2/stream"
+
+        with pytest.raises(APIDecodeError):
+            with client.stream(RacingScope(event="evt_1"), reconnect=False):
+                pass
+
+        with pytest.raises(StreamDecodeError, match="Content-Type"):
+            with client.stream(RacingScope(event="evt_1"), reconnect=False):
+                pass
+
+
+def test_stream_eof_and_transport_error_backoff_without_ready_reset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+
+    from betwatch import Betwatch, EventFrame, RacingScope
+
+    slept: list[float] = []
+    monkeypatch.setattr("betwatch._client.time.sleep", slept.append)
+    monkeypatch.setattr("betwatch._client._stream_backoff", lambda attempt: float(attempt + 1))
+
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls <= 2:
+            return httpx.Response(
+                200,
+                content=b'id: cur_0\nevent: ready\ndata: {"cursor":"cur_0"}\n\n',
+                headers={"content-type": "text/event-stream"},
+            )
+        if calls == 3:
+            # Cursor advances via ping -> resets backoff attempt counter to 0.
+            return httpx.Response(
+                200,
+                content=(
+                    b'id: cur_0\nevent: ready\ndata: {"cursor":"cur_0"}\n\n'
+                    b'id: cur_1\nevent: ping\ndata: {"cursor":"cur_1"}\n\n'
+                ),
+                headers={"content-type": "text/event-stream"},
+            )
+        return httpx.Response(
+            200,
+            content=b'id: cur_2\nevent: event\ndata: {"id":"evt_1","status":"open"}\n\n',
+            headers={"content-type": "text/event-stream"},
+        )
+
+    with Betwatch(
+        api_key="test_key_0001",
+        base_url="http://localhost:8888",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with client.stream(RacingScope(event="evt_1"), snapshot="none", reconnect=True) as stream:
+            got = []
+            for frame in stream:
+                got.append(frame)
+                if isinstance(frame, EventFrame) and frame.cursor == "cur_2":
+                    break
+
+    # ReadyFrame alone did NOT reset attempt (1.0 then 2.0); advancing to cur_1 DID reset it to 1.0.
+    assert slept == [1.0, 2.0, 1.0]
+
+
+def test_stream_reconnect_retries_503_and_committed_error_frame(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+
+    from betwatch import Betwatch, EventFrame, RacingScope
+
+    monkeypatch.setattr("betwatch._client.time.sleep", lambda _: None)
+    seen_last_event_ids: list[str | None] = []
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        seen_last_event_ids.append(request.headers.get("last-event-id"))
+        if calls == 1:
+            return httpx.Response(
+                200,
+                content=(
+                    b'id: cur_1\nevent: ready\ndata: {"cursor":"cur_1"}\n\n'
+                    b'id: cur_2\nevent: error\ndata: {"code":"stream_unavailable","detail":"restarting"}\n\n'
+                ),
+                headers={"content-type": "text/event-stream"},
+            )
+        if calls == 2:
+            return httpx.Response(
+                503,
+                content=b'{"code":"stream_unavailable","detail":"warming up"}',
+            )
+        return httpx.Response(
+            200,
+            content=b'id: cur_3\nevent: event\ndata: {"id":"evt_1","status":"open"}\n\n',
+            headers={"content-type": "text/event-stream"},
+        )
+
+    with Betwatch(
+        api_key="test_key_0001",
+        base_url="http://localhost:8888",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with client.stream(RacingScope(event="evt_1"), snapshot="none", reconnect=True) as stream:
+            for frame in stream:
+                if isinstance(frame, EventFrame) and frame.cursor == "cur_3":
+                    break
+
+    assert seen_last_event_ids == [None, "cur_2", "cur_2"]
+
+
+def test_stream_provisional_full_snapshot_drop_raises_resync_not_mixed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+
+    from betwatch import Betwatch, EventFrame, RacingScope, ResyncRequired
+
+    monkeypatch.setattr("betwatch._client.time.sleep", lambda _: None)
+
+    class MidBootstrapDrop(httpx.SyncByteStream):
+        def __iter__(self):
+            yield (
+                b'event: event\ndata: {"id":"evt_1","sport":"thoroughbred",'
+                b'"name":"R1","startAt":"2026-08-14T04:00:00Z","status":"open"}\n\n'
+            )
+            raise httpx.ReadError("connection reset mid snapshot")
+
+    with Betwatch(
+        api_key="test_key_0001",
+        base_url="http://localhost:8888",
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(
+                200,
+                stream=MidBootstrapDrop(),
+                headers={"content-type": "text/event-stream"},
+            )
+        ),
+    ) as client:
+        with client.stream(RacingScope(event="evt_1"), snapshot="full", reconnect=True) as stream:
+            it = iter(stream)
+            first = next(it)
+            assert isinstance(first, EventFrame)
+            with pytest.raises(ResyncRequired) as caught:
+                next(it)
+            assert caught.value.reason == "incomplete_snapshot"
+
+
+def test_stream_frames_filter_validation_continuation_and_narrowing() -> None:
+    from typing import Any, cast
+
+    import httpx
+
+    from betwatch import Betwatch, RacingScope, StreamContinuation
+
+    seen_frames: list[list[str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_frames.append(request.url.params.get_list("frames"))
+        return httpx.Response(
+            200,
+            content=b'id: cur_1\nevent: ready\ndata: {"cursor":"cur_1"}\n\n',
+            headers={"content-type": "text/event-stream"},
+        )
+
+    with Betwatch(
+        api_key="test_key_0001",
+        base_url="http://localhost:8888",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with pytest.raises(ValueError, match="must not be empty"):
+            client.stream(RacingScope(event="evt_1"), frames=())
+        with pytest.raises(ValueError, match="invalid frames value"):
+            client.stream(RacingScope(event="evt_1"), frames=cast(Any, ("odds_set",)))
+
+        with client.stream(
+            RacingScope(event="evt_1"),
+            snapshot="none",
+            frames=("event", "entrant"),
+            reconnect=False,
+        ) as s:
+            list(s)
+            assert s.continuation is not None
+            cont = StreamContinuation.from_json(s.continuation.to_json())
+            assert cont.frames == ["event", "entrant"]
+
+        # Narrowing on follow() is permitted; widening is rejected.
+        with client.follow(cont, frames=("event",), reconnect=False) as s2:
+            list(s2)
+        with pytest.raises(ValueError, match="cannot widen"):
+            client.follow(cont, frames=("event", "odds"), reconnect=False)
+
+    assert seen_frames == [["event", "entrant"], ["event"]]
+
+
+def test_stream_gzip_negotiation_incremental_flush_and_decoding_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import zlib
+
+    import httpx
+
+    from betwatch import Betwatch, BetwatchError, EventFrame, RacingScope
+
+    monkeypatch.setattr("betwatch._client.time.sleep", lambda _: None)
+    seen_headers: list[tuple[str | None, str | None]] = []
+
+    class FlushedGzipStream(httpx.SyncByteStream):
+        def __iter__(self):
+            comp = zlib.compressobj(wbits=16 + zlib.MAX_WBITS)
+            for payload in (
+                b'id: cur_1\nevent: ready\ndata: {"cursor":"cur_1"}\n\n',
+                b'id: cur_2\nevent: event\ndata: {"id":"evt_1","status":"open"}\n\n',
+            ):
+                yield comp.compress(payload) + comp.flush(zlib.Z_SYNC_FLUSH)
+            yield comp.flush()
+
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        seen_headers.append(
+            (request.url.params.get("compress"), request.headers.get("accept-encoding"))
+        )
+        if calls == 1:
+            return httpx.Response(
+                200,
+                stream=FlushedGzipStream(),
+                headers={
+                    "content-type": "text/event-stream",
+                    "content-encoding": "gzip",
+                },
+            )
+        if calls == 2:
+            # Server may fall back to identity when compressed cap is reached.
+            return httpx.Response(
+                200,
+                content=b'id: cur_3\nevent: event\ndata: {"id":"evt_1","status":"open"}\n\n',
+                headers={"content-type": "text/event-stream"},
+            )
+        # Unexpected encoding triggers StreamDecodeError.
+        return httpx.Response(
+            200,
+            content=b"...",
+            headers={"content-type": "text/event-stream", "content-encoding": "br"},
+        )
+
+    with Betwatch(
+        api_key="test_key_0001",
+        base_url="http://localhost:8888",
+        stream_compression="gzip",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with client.stream(RacingScope(event="evt_1"), reconnect=False) as s1:
+            frames1 = list(s1)
+        assert isinstance(frames1[-1], EventFrame) and frames1[-1].cursor == "cur_2"
+
+        with client.stream(RacingScope(event="evt_1"), reconnect=False) as s2:
+            frames2 = list(s2)
+        assert isinstance(frames2[0], EventFrame) and frames2[0].cursor == "cur_3"
+
+        with pytest.raises(StreamDecodeError, match="Content-Encoding"):
+            with client.stream(RacingScope(event="evt_1"), reconnect=False):
+                pass
+
+        # Fail fast locally when zstd is requested without zstandard installed.
+        monkeypatch.setattr("httpx._decoders.SUPPORTED_DECODERS", {"gzip": object()})
+        with pytest.raises(BetwatchError, match="zstandard"):
+            client.stream(RacingScope(event="evt_1"), compress="zstd")
+
+    assert seen_headers == [("gzip", "gzip"), ("gzip", "gzip"), ("gzip", "gzip")]
+
+
+def test_watch_snapshot_property_409_initial_recovery_and_on_resync(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+
+    from betwatch import Betwatch, EventFrame, ResyncRequired
+
+    monkeypatch.setattr("betwatch._client.time.sleep", lambda _: None)
+    snap_calls = 0
+    stream_calls = 0
+
+    def snap_body(cursor: str) -> bytes:
+        return (
+            f'{{"stream":{{"cursor":"{cursor}"}},'
+            f'"event":{{"id":"evt_1","sport":"thoroughbred","name":"R1",'
+            f'"startAt":"2026-08-14T04:00:00Z","status":"open"}},'
+            f'"entrants":[],"odds":[],"coverage":[]}}'
+        ).encode()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal snap_calls, stream_calls
+        if request.url.path == "/v2/events/evt_1/snapshot":
+            snap_calls += 1
+            return httpx.Response(200, content=snap_body(f"cur_{snap_calls}"))
+        stream_calls += 1
+        if stream_calls == 1:
+            # 409 on initial stream open must recover cleanly inside Watch.__enter__.
+            return httpx.Response(409, content=b'{"code":"cursor_expired"}')
+        if stream_calls == 2:
+            return httpx.Response(
+                200,
+                content=(
+                    b'id: cur_2\nevent: ready\ndata: {"cursor":"cur_2"}\n\n'
+                    b'id: cur_2b\nevent: event\ndata: {"id":"evt_1","status":"open"}\n\n'
+                    b'id: cur_2c\nevent: resync\ndata: {"reason":"cursor_expired"}\n\n'
+                ),
+                headers={"content-type": "text/event-stream"},
+            )
+        return httpx.Response(
+            200,
+            content=b'id: cur_3b\nevent: event\ndata: {"id":"evt_1","status":"closed"}\n\n',
+            headers={"content-type": "text/event-stream"},
+        )
+
+    resynced_cursors: list[str | None] = []
+    with Betwatch(
+        api_key="test_key_0001",
+        base_url="http://localhost:8888",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        watch = client.watch(
+            "evt_1",
+            on_resync=lambda snap: resynced_cursors.append(
+                snap.stream.cursor if snap.stream is not None else None
+            ),
+        )
+        with pytest.raises(RuntimeError, match="context manager"):
+            _ = watch.snapshot
+        with watch as w:
+            assert w.snapshot.stream is not None and w.snapshot.stream.cursor == "cur_2"
+            seen_events = []
+            for frame in w:
+                w.snapshot.apply(frame)
+                if isinstance(frame, EventFrame):
+                    seen_events.append(frame.cursor)
+                    if frame.cursor == "cur_3b":
+                        break
+            assert w.cursor == "cur_3b"
+            assert w.snapshot.event.status == "closed"
+
+    assert seen_events == ["cur_2b", "cur_3b"]
+    assert resynced_cursors == ["cur_3"]
+
+    # Flapping server that sends only ready + resync_required must exhaust MAX_CONSECUTIVE_RESYNCS.
+    def flap_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v2/events/evt_1/snapshot":
+            return httpx.Response(200, content=snap_body("cur_flap"))
+        return httpx.Response(
+            200,
+            content=(
+                b'id: cur_flap\nevent: ready\ndata: {"cursor":"cur_flap"}\n\n'
+                b'id: cur_flap\nevent: resync\ndata: {"reason":"cursor_expired"}\n\n'
+            ),
+            headers={"content-type": "text/event-stream"},
+        )
+
+    with Betwatch(
+        api_key="test_key_0001",
+        base_url="http://localhost:8888",
+        transport=httpx.MockTransport(flap_handler),
+    ) as client:
+        with pytest.raises(ResyncRequired):
+            with client.watch("evt_1") as w:
+                list(w)
+
+
+async def test_async_stream_cancelled_error_closes_cleanly_without_retry() -> None:
+    import asyncio
+
+    import httpx
+
+    from betwatch import AsyncBetwatch, RacingScope
+
+    opens = 0
+    closed = False
+
+    class BlockingStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b'id: cur_1\nevent: ready\ndata: {"cursor":"cur_1"}\n\n'
+            await asyncio.sleep(60)
+
+        async def aclose(self) -> None:
+            nonlocal closed
+            closed = True
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal opens
+        opens += 1
+        return httpx.Response(
+            200,
+            stream=BlockingStream(),
+            headers={"content-type": "text/event-stream"},
+        )
+
+    async with AsyncBetwatch(
+        api_key="test_key_0001",
+        base_url="http://localhost:8888",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+
+        async def runner() -> None:
+            async with client.stream(RacingScope(event="evt_1"), reconnect=True) as stream:
+                async for _ in stream:
+                    pass
+
+        task = asyncio.create_task(runner())
+        await asyncio.sleep(0.05)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    assert opens == 1
+    assert closed is True

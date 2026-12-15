@@ -38,9 +38,8 @@ from betwatch import (
     ResyncRequired,
     StreamContinuation,
     SyncFrame,
-    print_progress,
+    iter_odds,
 )
-from betwatch.types.stream import iter_odds
 
 
 def _ts() -> str:
@@ -128,7 +127,7 @@ def main(argv: list[str] | None = None) -> None:
                 print(_ts(), "open", "resume" if continuation else "rest-bootstrap", flush=True)
                 sports = args.sport or ["thoroughbred", "greyhound", "harness"]
                 if continuation:
-                    stream = client.follow(continuation, progress=print_progress)
+                    stream = client.follow(continuation, compress="gzip")
                 else:
                     # One call returns the card, the prices and the cursor to
                     # follow them. `snapshot="full"` is refused at this scope.
@@ -142,31 +141,18 @@ def main(argv: list[str] | None = None) -> None:
                         "prices",
                         flush=True,
                     )
-                    stream = client.follow(snap, progress=print_progress)
+                    stream = client.follow(snap, compress="gzip")
                 with stream:
                     for frame in stream:
                         ts = _ts()
-                        if stream.continuation:
-                            continuation = stream.continuation
-                            # Neither path emits `sync`, so persist on a clock
-                            # instead of at a boundary that never comes. This
-                            # bounds replay on restart to a couple of seconds
-                            # whatever the frame rate.
-                            if monotonic() - saved_at > 2.0:
-                                cursor_file.write_bytes(continuation.to_json())
-                                saved_at = monotonic()
                         if isinstance(frame, ReadyFrame):
                             print(ts, "ready — ticks after this are live", flush=True)
-                            continue
-                        if isinstance(frame, SyncFrame):
+                        elif isinstance(frame, SyncFrame):
                             print(ts, "sync", flush=True)
-                            continue
-                        # The SDK knows what "changed" means per frame kind, so
-                        # a republished price at the same number is dropped here.
-                        if not args.verbose and not changes.changed(frame):
-                            continue
-
-                        if isinstance(frame, (OddsFrame, OddsSetFrame)):
+                        elif isinstance(frame, (OddsFrame, OddsSetFrame)):
+                            # Filter odds per row once; calling changed(frame)
+                            # before changed(q) would record the quote twice
+                            # and suppress every OddsFrame.
                             for q in iter_odds(frame):
                                 if not args.verbose and not changes.changed(q):
                                     continue
@@ -179,35 +165,43 @@ def main(argv: list[str] | None = None) -> None:
                                     q.entrant_id,
                                     flush=True,
                                 )
-                        elif isinstance(frame, EventFrame):
-                            ev = frame.data
-                            print(ts, "event", ev.id, ev.status, ev.start_at, flush=True)
-                        elif isinstance(frame, EntrantFrame):
-                            runner = frame.data
-                            mark = "scr" if runner.scratched else runner.entry_state
-                            print(
-                                ts,
-                                "entrant",
-                                runner.event_id,
-                                f"#{runner.number}",
-                                runner.name,
-                                mark,
-                                flush=True,
-                            )
-                        elif isinstance(frame, CoverageFrame):
-                            c = frame.data
-                            print(
-                                ts,
-                                "coverage",
-                                c.source_id,
-                                c.event_id,
-                                c.key,
-                                c.state,
-                                c.book.status if c.book else "uncounted",
-                                flush=True,
-                            )
-                        else:
-                            print(ts, frame.type, flush=True)
+                        elif args.verbose or changes.changed(frame):
+                            if isinstance(frame, EventFrame):
+                                ev = frame.data
+                                print(ts, "event", ev.id, ev.status, ev.start_at, flush=True)
+                            elif isinstance(frame, EntrantFrame):
+                                runner = frame.data
+                                mark = "scr" if runner.scratched else runner.entry_state
+                                print(
+                                    ts,
+                                    "entrant",
+                                    runner.event_id,
+                                    f"#{runner.number}",
+                                    runner.name,
+                                    mark,
+                                    flush=True,
+                                )
+                            elif isinstance(frame, CoverageFrame):
+                                c = frame.data
+                                print(
+                                    ts,
+                                    "coverage",
+                                    c.source_id,
+                                    c.event_id,
+                                    c.key,
+                                    c.state,
+                                    c.book.status if c.book else "uncounted",
+                                    flush=True,
+                                )
+                            else:
+                                print(ts, frame.type, flush=True)
+                        now = monotonic()
+                        if now - saved_at > 2.0:
+                            current = stream.continuation
+                            if current is not None:
+                                continuation = current
+                                cursor_file.write_bytes(continuation.to_json())
+                                saved_at = now
             except (ResyncRequired, APIStatusError) as exc:
                 if isinstance(exc, APIStatusError) and exc.status_code != 409:
                     raise

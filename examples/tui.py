@@ -756,11 +756,15 @@ class BetwatchApp(App[None]):
         self._paint()
         try:
             if self.stream_enabled:
-                async with client.watch(event_id) as live:
+
+                def on_resync(fresh: EventSnapshot) -> None:
+                    if token == self._select_seq:
+                        self.post_message(CardReady(fresh))
+
+                async with client.watch(event_id, on_resync=on_resync) as live:
                     if token != self._select_seq or get_current_worker().is_cancelled:
                         return
-                    if live.snapshot is not None:
-                        self.post_message(CardReady(live.snapshot))
+                    self.post_message(CardReady(live.snapshot))
                     self.live = True
                     self.status_note = "live"
                     async for frame in live:

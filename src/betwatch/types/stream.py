@@ -2,16 +2,19 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import datetime
-from typing import Any, Literal, cast
+from typing import Any, Literal, TypeVar, cast
 
 import msgspec
 
-from .._compat import decode_json
+from .._compat import unknown_value_coercer
 from .common import Model
 from .coverage import Coverage
 from .entrant import Entrant
 from .enums import EventStatus, MarketKey
+from .event import EventResult
 from .odds import Odds
+
+_T = TypeVar("_T")
 
 
 class StreamEvent(Model):
@@ -21,6 +24,7 @@ class StreamEvent(Model):
     status: EventStatus
     start_at: datetime | None = None
     updated_at: datetime | None = None
+    result: EventResult | None = None
 
 
 class StreamCursor(Model):
@@ -110,25 +114,45 @@ StreamFrame = (
 )
 
 
+_ODDS_DECODER = msgspec.json.Decoder(Odds)
+_COVERAGE_DECODER = msgspec.json.Decoder(Coverage)
+_ENTRANT_DECODER = msgspec.json.Decoder(Entrant)
+_EVENT_DECODER = msgspec.json.Decoder(StreamEvent)
+_ODDS_SET_DECODER = msgspec.json.Decoder(OddsSet)
+_CURSOR_DECODER = msgspec.json.Decoder(StreamCursor)
+
+
+def _decode_fast(decoder: msgspec.json.Decoder[_T], raw: bytes, model: type[_T]) -> _T:
+    try:
+        return decoder.decode(raw)
+    except msgspec.ValidationError:
+        coerce = unknown_value_coercer(model)
+        if coerce is None:
+            raise
+        return msgspec.convert(coerce(msgspec.json.decode(raw)), type=model)
+
+
 def frame_for_event(event: str, cursor: str | None, payload: bytes) -> StreamFrame:
     """Decode one data frame. Unknown vocabulary values become `"unknown"`, the
     same forward-compat rule as REST: a newer value must not kill a live stream.
     """
     raw = payload or b"{}"
     if event == "odds":
-        return OddsFrame(data=decode_json(raw, Odds), cursor=cursor)
+        return OddsFrame(data=_decode_fast(_ODDS_DECODER, raw, Odds), cursor=cursor)
     if event == "coverage":
-        return CoverageFrame(data=decode_json(raw, Coverage), cursor=cursor)
+        return CoverageFrame(data=_decode_fast(_COVERAGE_DECODER, raw, Coverage), cursor=cursor)
     if event == "entrant":
-        return EntrantFrame(data=decode_json(raw, Entrant), cursor=cursor)
+        return EntrantFrame(data=_decode_fast(_ENTRANT_DECODER, raw, Entrant), cursor=cursor)
     if event == "event":
-        return EventFrame(data=decode_json(raw, StreamEvent), cursor=cursor)
+        return EventFrame(data=_decode_fast(_EVENT_DECODER, raw, StreamEvent), cursor=cursor)
     if event == "odds_set":
-        return OddsSetFrame(data=decode_json(raw, OddsSet), cursor=cursor)
+        return OddsSetFrame(data=_decode_fast(_ODDS_SET_DECODER, raw, OddsSet), cursor=cursor)
     if event == "ready":
-        return ReadyFrame(data=decode_json(raw, StreamCursor), cursor=cursor or "")
+        return ReadyFrame(
+            data=_decode_fast(_CURSOR_DECODER, raw, StreamCursor), cursor=cursor or ""
+        )
     if event == "sync":
-        return SyncFrame(data=decode_json(raw, StreamCursor), cursor=cursor or "")
+        return SyncFrame(data=_decode_fast(_CURSOR_DECODER, raw, StreamCursor), cursor=cursor or "")
     return UnknownFrame(
         data=msgspec.json.decode(payload) if payload else None, cursor=cursor, name=event
     )

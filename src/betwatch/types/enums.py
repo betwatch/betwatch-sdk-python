@@ -14,12 +14,23 @@ Sport: TypeAlias = Literal["thoroughbred", "greyhound", "harness", "unknown"]
 
 
 class Sports:
-    THOROUGHBRED: Final[RequestSport] = "thoroughbred"
-    GREYHOUND: Final[RequestSport] = "greyhound"
-    HARNESS: Final[RequestSport] = "harness"
-    UNKNOWN: Final[Sport] = "unknown"
+    THOROUGHBRED: Final = "thoroughbred"
+    GREYHOUND: Final = "greyhound"
+    HARNESS: Final = "harness"
+    UNKNOWN: Final = "unknown"
 
 
+RequestEventStatus: TypeAlias = Literal[
+    "scheduled",
+    "open",
+    "in_progress",
+    "closed",
+    "interim",
+    "final",
+    "abandoned",
+    "cancelled",
+    "postponed",
+]
 EventStatus: TypeAlias = Literal[
     "scheduled",
     "open",
@@ -35,16 +46,16 @@ EventStatus: TypeAlias = Literal[
 
 
 class EventStatuses:
-    SCHEDULED: Final[Literal["scheduled"]] = "scheduled"
-    OPEN: Final[Literal["open"]] = "open"
-    IN_PROGRESS: Final[Literal["in_progress"]] = "in_progress"
-    CLOSED: Final[Literal["closed"]] = "closed"
-    INTERIM: Final[Literal["interim"]] = "interim"
-    FINAL: Final[Literal["final"]] = "final"
-    ABANDONED: Final[Literal["abandoned"]] = "abandoned"
-    CANCELLED: Final[Literal["cancelled"]] = "cancelled"
-    POSTPONED: Final[Literal["postponed"]] = "postponed"
-    UNKNOWN: Final[Literal["unknown"]] = "unknown"
+    SCHEDULED: Final = "scheduled"
+    OPEN: Final = "open"
+    IN_PROGRESS: Final = "in_progress"
+    CLOSED: Final = "closed"
+    INTERIM: Final = "interim"
+    FINAL: Final = "final"
+    ABANDONED: Final = "abandoned"
+    CANCELLED: Final = "cancelled"
+    POSTPONED: Final = "postponed"
+    UNKNOWN: Final = "unknown"
 
 
 LIVE_EVENT_STATUSES: frozenset[EventStatus] = frozenset(
@@ -71,46 +82,47 @@ ResultState: TypeAlias = Literal["provisional", "final", "unknown"]
 
 
 class ResultStates:
-    PROVISIONAL: Final[ResultState] = "provisional"
-    FINAL: Final[ResultState] = "final"
-    UNKNOWN: Final[ResultState] = "unknown"
+    PROVISIONAL: Final = "provisional"
+    FINAL: Final = "final"
+    UNKNOWN: Final = "unknown"
 
 
 EntryState: TypeAlias = Literal["listed", "omitted", "unknown"]
 
 
 class EntryStates:
-    LISTED: Final[EntryState] = "listed"
-    OMITTED: Final[EntryState] = "omitted"
-    UNKNOWN: Final[EntryState] = "unknown"
+    LISTED: Final = "listed"
+    OMITTED: Final = "omitted"
+    UNKNOWN: Final = "unknown"
 
 
 DeductionKind: TypeAlias = Literal["official", "unanimous", "range", "unknown"]
 
 
 class DeductionKinds:
-    OFFICIAL: Final[DeductionKind] = "official"
-    UNANIMOUS: Final[DeductionKind] = "unanimous"
-    RANGE: Final[DeductionKind] = "range"
-    UNKNOWN: Final[DeductionKind] = "unknown"
+    OFFICIAL: Final = "official"
+    UNANIMOUS: Final = "unanimous"
+    RANGE: Final = "range"
+    UNKNOWN: Final = "unknown"
 
 
+RequestSourceKind: TypeAlias = Literal["bookmaker", "tote", "exchange"]
 SourceKind: TypeAlias = Literal["bookmaker", "tote", "exchange", "unknown"]
 
 
 class SourceKinds:
-    BOOKMAKER: Final[SourceKind] = "bookmaker"
-    TOTE: Final[SourceKind] = "tote"
-    EXCHANGE: Final[SourceKind] = "exchange"
-    UNKNOWN: Final[SourceKind] = "unknown"
+    BOOKMAKER: Final = "bookmaker"
+    TOTE: Final = "tote"
+    EXCHANGE: Final = "exchange"
+    UNKNOWN: Final = "unknown"
 
 
 CompetitorKind: TypeAlias = Literal["animal", "unknown"]
 
 
 class CompetitorKinds:
-    ANIMAL: Final[CompetitorKind] = "animal"
-    UNKNOWN: Final[CompetitorKind] = "unknown"
+    ANIMAL: Final = "animal"
+    UNKNOWN: Final = "unknown"
 
 
 RequestMarket: TypeAlias = Literal["win", "place"]
@@ -118,87 +130,60 @@ MarketKey: TypeAlias = Literal["win", "place", "unknown"]
 
 
 class MarketKeys:
-    WIN: Final[RequestMarket] = "win"
-    PLACE: Final[RequestMarket] = "place"
-    UNKNOWN: Final[MarketKey] = "unknown"
+    WIN: Final = "win"
+    PLACE: Final = "place"
+    UNKNOWN: Final = "unknown"
 
 
 MarketState: TypeAlias = Literal["unsettled", "settled", "void", "unknown"]
 
 
 class MarketStates:
-    UNSETTLED: Final[MarketState] = "unsettled"
-    SETTLED: Final[MarketState] = "settled"
-    VOID: Final[MarketState] = "void"
-    UNKNOWN: Final[MarketState] = "unknown"
-
-
-MarketPeriod: TypeAlias = Literal["full", "unknown"]
-
-
-class MarketPeriods:
-    FULL: Final[MarketPeriod] = "full"
-    UNKNOWN: Final[MarketPeriod] = "unknown"
-
-
-OutcomeKey: TypeAlias = Literal["entrant", "unknown"]
-
-
-class OutcomeKeys:
-    ENTRANT: Final[OutcomeKey] = "entrant"
-    UNKNOWN: Final[OutcomeKey] = "unknown"
-
-
-OutcomeState: TypeAlias = Literal["unsettled", "winner", "loser", "void", "unknown"]
-
-
-class OutcomeStates:
-    UNSETTLED: Final[OutcomeState] = "unsettled"
-    WINNER: Final[OutcomeState] = "winner"
-    LOSER: Final[OutcomeState] = "loser"
-    VOID: Final[OutcomeState] = "void"
-    UNKNOWN: Final[OutcomeState] = "unknown"
+    UNSETTLED: Final = "unsettled"
+    SETTLED: Final = "settled"
+    VOID: Final = "void"
+    UNKNOWN: Final = "unknown"
 
 
 OddsState: TypeAlias = Literal["available", "suspended", "withdrawn", "settled", "unknown"]
 
 
 class OddsStates:
-    AVAILABLE: Final[OddsState] = "available"
-    SUSPENDED: Final[OddsState] = "suspended"
-    WITHDRAWN: Final[OddsState] = "withdrawn"
-    SETTLED: Final[OddsState] = "settled"
-    UNKNOWN: Final[OddsState] = "unknown"
+    AVAILABLE: Final = "available"
+    SUSPENDED: Final = "suspended"
+    WITHDRAWN: Final = "withdrawn"
+    SETTLED: Final = "settled"
+    UNKNOWN: Final = "unknown"
 
 
 CoverageState: TypeAlias = Literal["unknown", "priced", "unpriced"]
 
 
 class CoverageStates:
-    UNKNOWN: Final[CoverageState] = "unknown"
-    PRICED: Final[CoverageState] = "priced"
-    UNPRICED: Final[CoverageState] = "unpriced"
+    UNKNOWN: Final = "unknown"
+    PRICED: Final = "priced"
+    UNPRICED: Final = "unpriced"
 
 
 CoverageBookStatus: TypeAlias = Literal["unpriced", "partial", "full", "unknown"]
 
 
 class CoverageBookStatuses:
-    UNPRICED: Final[CoverageBookStatus] = "unpriced"
-    PARTIAL: Final[CoverageBookStatus] = "partial"
-    FULL: Final[CoverageBookStatus] = "full"
-    UNKNOWN: Final[CoverageBookStatus] = "unknown"
+    UNPRICED: Final = "unpriced"
+    PARTIAL: Final = "partial"
+    FULL: Final = "full"
+    UNKNOWN: Final = "unknown"
 
 
 ExchangeMarketState: TypeAlias = Literal["open", "suspended", "closed", "inactive", "unknown"]
 
 
 class ExchangeMarketStates:
-    OPEN: Final[ExchangeMarketState] = "open"
-    SUSPENDED: Final[ExchangeMarketState] = "suspended"
-    CLOSED: Final[ExchangeMarketState] = "closed"
-    INACTIVE: Final[ExchangeMarketState] = "inactive"
-    UNKNOWN: Final[ExchangeMarketState] = "unknown"
+    OPEN: Final = "open"
+    SUSPENDED: Final = "suspended"
+    CLOSED: Final = "closed"
+    INACTIVE: Final = "inactive"
+    UNKNOWN: Final = "unknown"
 
 
 ExchangeOutcomeState: TypeAlias = Literal[
@@ -207,57 +192,80 @@ ExchangeOutcomeState: TypeAlias = Literal[
 
 
 class ExchangeOutcomeStates:
-    ACTIVE: Final[ExchangeOutcomeState] = "active"
-    REMOVED: Final[ExchangeOutcomeState] = "removed"
-    WINNER: Final[ExchangeOutcomeState] = "winner"
-    LOSER: Final[ExchangeOutcomeState] = "loser"
-    CLOSED: Final[ExchangeOutcomeState] = "closed"
-    UNKNOWN: Final[ExchangeOutcomeState] = "unknown"
+    ACTIVE: Final = "active"
+    REMOVED: Final = "removed"
+    WINNER: Final = "winner"
+    LOSER: Final = "loser"
+    CLOSED: Final = "closed"
+    UNKNOWN: Final = "unknown"
 
 
 Surface: TypeAlias = Literal["turf", "all_weather", "dirt", "sand", "synthetic", "unknown"]
 
 
 class Surfaces:
-    TURF: Final[Surface] = "turf"
-    ALL_WEATHER: Final[Surface] = "all_weather"
-    DIRT: Final[Surface] = "dirt"
-    SAND: Final[Surface] = "sand"
-    SYNTHETIC: Final[Surface] = "synthetic"
-    UNKNOWN: Final[Surface] = "unknown"
+    TURF: Final = "turf"
+    ALL_WEATHER: Final = "all_weather"
+    DIRT: Final = "dirt"
+    SAND: Final = "sand"
+    SYNTHETIC: Final = "synthetic"
+    UNKNOWN: Final = "unknown"
 
 
+RequestDividendPool: TypeAlias = Literal[
+    "win", "place", "quinella", "exacta", "duet", "trifecta", "first4"
+]
 DividendPool: TypeAlias = Literal[
     "win", "place", "quinella", "exacta", "duet", "trifecta", "first4", "unknown"
 ]
 
 
 class DividendPools:
-    WIN: Final[DividendPool] = "win"
-    PLACE: Final[DividendPool] = "place"
-    QUINELLA: Final[DividendPool] = "quinella"
-    EXACTA: Final[DividendPool] = "exacta"
-    DUET: Final[DividendPool] = "duet"
-    TRIFECTA: Final[DividendPool] = "trifecta"
-    FIRST4: Final[DividendPool] = "first4"
-    UNKNOWN: Final[DividendPool] = "unknown"
+    WIN: Final = "win"
+    PLACE: Final = "place"
+    QUINELLA: Final = "quinella"
+    EXACTA: Final = "exacta"
+    DUET: Final = "duet"
+    TRIFECTA: Final = "trifecta"
+    FIRST4: Final = "first4"
+    UNKNOWN: Final = "unknown"
 
 
 IncludeFlag: TypeAlias = Literal["coverage", "history", "racing"]
+EventIncludeFlag: TypeAlias = Literal["coverage", "racing"]
+EntrantIncludeFlag: TypeAlias = Literal["racing"]
+MeetingIncludeFlag: TypeAlias = Literal["events"]
+OddsIncludeFlag: TypeAlias = Literal["history"]
+SnapshotView: TypeAlias = Literal["full", "summary"]
+OddsDepth: TypeAlias = Literal["full", "top"]
 
 
 class IncludeFlags:
-    COVERAGE: Final[IncludeFlag] = "coverage"
-    HISTORY: Final[IncludeFlag] = "history"
-    RACING: Final[IncludeFlag] = "racing"
+    COVERAGE: Final = "coverage"
+    HISTORY: Final = "history"
+    RACING: Final = "racing"
+    EVENTS: Final = "events"
 
 
 SnapshotMode: TypeAlias = Literal["full", "none"]
 
 
 class SnapshotModes:
-    FULL: Final[SnapshotMode] = "full"
-    NONE: Final[SnapshotMode] = "none"
+    FULL: Final = "full"
+    NONE: Final = "none"
+
+
+StreamFrameKind: TypeAlias = Literal["event", "entrant", "odds", "coverage"]
+
+
+class StreamFrameKinds:
+    EVENT: Final = "event"
+    ENTRANT: Final = "entrant"
+    ODDS: Final = "odds"
+    COVERAGE: Final = "coverage"
+
+
+StreamCompression: TypeAlias = Literal["gzip", "zstd"]
 
 
 class BudgetHeaders:

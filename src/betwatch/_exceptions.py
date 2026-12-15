@@ -49,7 +49,7 @@ class FilterRequiredError(BetwatchError, ValueError):
 class CredentialInQueryError(BetwatchError, ValueError):
     """A query parameter looked like a credential.
 
-    The API refuses any request carrying `apikey`, `api_key`, `key`, `token`,
+    The API refuses any request carrying `apikey`, `api_key`, `token`,
     or `access_token` in the query with 401 — even when `X-API-Key` is also
     present — so a URL is never a place to put a key. Raised locally, before
     any request, so the SDK cannot build one.
@@ -79,6 +79,7 @@ class BootstrapFailedError(BetwatchError):
 
     def __init__(self, restarts: int, scope: object = None) -> None:
         self.restarts = restarts
+        self.scope = scope
         super().__init__(
             f"the stream snapshot restarted {restarts} times without completing. "
             "Bootstrap over REST instead, which is resumable: "

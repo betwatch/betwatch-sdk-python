@@ -3,33 +3,46 @@ from __future__ import annotations
 import asyncio
 import random
 import time
-from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from typing import Any, TypeVar
 from urllib.parse import urlencode
 
 import httpx
 
 from ._base_client import (
+    _MAX_BACKOFF_EXP,
+    _MAX_RETRY_AFTER,
+    _RETRYABLE_STATUS,
     DEFAULT_MAX_RETRIES,
     STREAM_READ_TIMEOUT,
     decode_model,
     default_headers,
     flatten,
     list_query,
+    normalize_frames,
     parse_retry_after,
     raise_if_error,
     require_key,
     resolve_base_url,
     retry_after_seconds,
     safe_json,
+    safe_json_bytes,
     should_retry_status,
     stream_headers_and_query,
+    transport_retry_delay,
+    validate_compression,
 )
 from ._exceptions import (
     APIConnectionError,
+    APIDecodeError,
+    APIStatusError,
     APITimeoutError,
     BootstrapFailedError,
     ResyncRequired,
+    StreamDecodeError,
+    UnexpectedRedirectError,
+    error_for_status,
+    is_retryable_code,
 )
 from ._progress import (
     DEFAULT_INTERVAL,
@@ -46,7 +59,14 @@ from .resources.meetings import AsyncMeetings, Meetings
 from .resources.odds import AsyncOddsResource, OddsResource
 from .resources.sources import AsyncSources, Sources
 from .resources.venues import AsyncVenues, Venues
-from .types.enums import ErrorCodes, IncludeFlag, SnapshotMode
+from .types.enums import (
+    ErrorCodes,
+    EventIncludeFlag,
+    IncludeFlag,
+    SnapshotMode,
+    StreamCompression,
+    StreamFrameKind,
+)
 from .types.scope import RacingScope
 from .types.snapshot import EventSnapshot, ScopeSnapshot, StreamContinuation
 from .types.stream import ReadyFrame, StreamFrame, SyncFrame, frame_name
@@ -72,10 +92,82 @@ MAX_BOOTSTRAP_RESTARTS = 3
 # eighth ordinary resync.
 MAX_CONSECUTIVE_RESYNCS = 8
 
+_HEALTHY_UPTIME_SECONDS = 30.0
+
 
 def _stream_backoff(attempt: int) -> float:
-    """Full-jitter wait, 0–0.5s then doubling to 8s."""
-    return random.random() * min(8.0, 0.5 * (2**attempt))
+    """Full-jitter wait, 0-0.5s then doubling to 8s."""
+    return random.random() * min(8.0, 0.5 * (2 ** min(attempt, _MAX_BACKOFF_EXP)))
+
+
+def _resolve_timeout(timeout: float | httpx.Timeout | None) -> httpx.Timeout:
+    if timeout is None:
+        return httpx.Timeout(30.0, connect=10.0)
+    if isinstance(timeout, (int, float)) and not isinstance(timeout, bool):
+        return httpx.Timeout(float(timeout))
+    if isinstance(timeout, httpx.Timeout):
+        return timeout
+    raise TypeError("timeout must be a float, httpx.Timeout, or None")
+
+
+def _is_retryable_status_error(exc: APIStatusError) -> bool:
+    if exc.retry_after is not None and exc.retry_after > _MAX_RETRY_AFTER:
+        return False
+    by_code = is_retryable_code(exc.code)
+    if by_code is not None:
+        return by_code
+    return exc.status_code in _RETRYABLE_STATUS or exc.status_code >= 500
+
+
+def _raise_stream_status_error(
+    response: httpx.Response,
+    cursor: str | None,
+    raw: bytes,
+) -> None:
+    err = error_for_status(
+        response.status_code,
+        path="/v2/stream",
+        body=safe_json_bytes(raw),
+        request_id=response.headers.get("x-request-id") or None,
+        trace_id=response.headers.get("x-trace-id") or None,
+        retry_after=parse_retry_after(response),
+        rate_limit=RateLimit.from_headers(response.headers),
+    )
+    if err.code is not None and (response.status_code == RESYNC_STATUS or err.code in RESYNC_CODES):
+        raise ResyncRequired(cursor, err.code or "conflict") from err
+    raise err
+
+
+def _validate_stream_ok_headers(
+    response: httpx.Response,
+    cursor: str | None,
+    compress: StreamCompression | None,
+) -> None:
+    if response.status_code == 204:
+        raise APIDecodeError("/v2/stream", ValueError("unexpected empty 204 response"))
+    content_type = response.headers.get("content-type")
+    if content_type and "text/event-stream" not in content_type.lower():
+        raise StreamDecodeError(None, cursor, f"unexpected Content-Type {content_type!r}")
+    encoding = (response.headers.get("content-encoding") or "").strip().lower()
+    if encoding and encoding != "identity":
+        allowed = {compress} if compress is not None else {"gzip", "deflate"}
+        if encoding not in allowed:
+            raise StreamDecodeError(None, cursor, f"unexpected Content-Encoding {encoding!r}")
+
+
+def _resolve_follow_frames(
+    continuation: StreamContinuation,
+    frames: Sequence[StreamFrameKind] | StreamFrameKind | None,
+) -> tuple[str, ...]:
+    saved = tuple(continuation.frames)
+    requested = normalize_frames(frames)
+    if saved and requested:
+        if not set(requested) <= set(saved):
+            raise ValueError(
+                "cannot widen frames on an existing continuation; take a fresh snapshot first"
+            )
+        return requested
+    return requested or saved
 
 
 class Stream:
@@ -93,12 +185,16 @@ class Stream:
         reconnect: bool,
         progress: ProgressCallback | None = None,
         progress_interval: float = DEFAULT_INTERVAL,
+        compress: StreamCompression | None = None,
     ) -> None:
         self._client = client
         self._params = dict(params)
         self._reconnect = reconnect
+        self._compress: StreamCompression | None = validate_compression(compress)
         self._response: httpx.Response | None = None
         self._attempt = 0
+        self._connected_once = False
+        self._yielded_provisional = False
         self.cursor: str | None = params.get("cursor")
         self.trace_id: str | None = None
         self._synced = False
@@ -122,56 +218,72 @@ class Stream:
         return _stream_continuation(self._params, self.cursor)
 
     def _open(self) -> httpx.Response:
-        extra, query = stream_headers_and_query(self._params, self.cursor)
-        headers = {**self._client._headers, **extra}
+        extra, query = stream_headers_and_query(self._params, self.cursor, compress=self._compress)
+        headers = extra if self._client._owns_client else {**self._client._headers, **extra}
+        url = "/v2/stream" if self._client._owns_client else self._client.base_url + "/v2/stream"
+        timeout = httpx.Timeout(STREAM_READ_TIMEOUT, connect=self._client._connect_timeout)
         request = self._client._raw.build_request(
             "GET",
-            "/v2/stream",
+            url,
             params=flatten(query),
             headers=headers,
-            timeout=httpx.Timeout(STREAM_READ_TIMEOUT, connect=10.0),
+            timeout=timeout,
         )
-        response = self._client._raw.send(request, stream=True)
-        if response.status_code >= 400:
-            raw = response.read()
+        if self._client._owns_client:
+            response = self._client._raw.send(request, stream=True)
+        else:
+            response = self._client._raw.send(request, stream=True, follow_redirects=False)
+        if 300 <= response.status_code < 400:
+            location = response.headers.get("location")
+            status_code = response.status_code
             response.close()
-            from ._exceptions import error_for_status
-
-            err = error_for_status(
-                response.status_code,
-                path="/v2/stream",
-                body=safe_json(httpx.Response(response.status_code, content=raw)),
-                request_id=response.headers.get("x-request-id") or None,
-                trace_id=response.headers.get("x-trace-id") or None,
-                retry_after=parse_retry_after(response),
-                rate_limit=RateLimit.from_headers(response.headers),
-            )
-            if err.code is not None and (
-                response.status_code == RESYNC_STATUS or err.code in RESYNC_CODES
-            ):
-                raise ResyncRequired(self.cursor, err.code or "conflict") from err
-            raise err
+            raise UnexpectedRedirectError("/v2/stream", status_code, location)
+        if response.status_code >= 400:
+            try:
+                raw = response.read()
+                _raise_stream_status_error(response, self.cursor, raw)
+            finally:
+                response.close()
+        try:
+            _validate_stream_ok_headers(response, self.cursor, self._compress)
+        except Exception:
+            response.close()
+            raise
         self.trace_id = response.headers.get("x-trace-id") or None
         # The stream declares the budget headers too, so a long-lived consumer
         # can see its remaining monthly quota without issuing a REST call.
         self._client.rate_limit = (
             RateLimit.from_headers(response.headers) or self._client.rate_limit
         )
+        self._connected_once = True
         return response
 
-    def _open_with_retry(self) -> httpx.Response:
+    def _open_with_retry(self, *, is_reconnect: bool = False) -> httpx.Response:
         while True:
             try:
                 return self._open()
-            except httpx.TransportError as exc:
+            except (httpx.TransportError, httpx.DecodingError) as exc:
                 if not self._reconnect:
                     raise APIConnectionError("/v2/stream", exc) from exc
-            wait = _stream_backoff(self._attempt)
+                wait = _stream_backoff(self._attempt)
+            except APIStatusError as exc:
+                if not (is_reconnect and self._reconnect and _is_retryable_status_error(exc)):
+                    raise
+                wait = (
+                    exc.retry_after
+                    if exc.retry_after is not None
+                    else transport_retry_delay(self._attempt)
+                )
             self._attempt += 1
             time.sleep(wait)
 
+    def _close_response(self) -> None:
+        if self._response is not None:
+            self._response.close()
+            self._response = None
+
     def __enter__(self) -> Stream:
-        self._response = self._open_with_retry()
+        self._response = self._open_with_retry(is_reconnect=False)
         if self._reporter is not None:
             self._reporter.start()
         return self
@@ -182,26 +294,74 @@ class Stream:
     def close(self) -> None:
         if self._reporter is not None:
             self._reporter.stop()
-        if self._response is not None:
-            self._response.close()
-            self._response = None
+        self._close_response()
 
     def __iter__(self) -> Iterator[StreamFrame]:
         try:
             while True:
                 if self._response is None:
-                    self._response = self._open_with_retry()
+                    self._response = self._open_with_retry(is_reconnect=self._connected_once)
+                if self._reporter is not None:
+                    self._reporter.start()
+                opening_cursor = self.cursor
+                opened_at = time.monotonic()
+                reconnecting = False
                 try:
                     for sse in iter_sse(self._response.iter_bytes()):
-                        frame = frame_from_sse(sse)
+                        try:
+                            frame = frame_from_sse(sse)
+                        except APIStatusError as exc:
+                            is_committed = self._synced or self._params.get("snapshot") != "full"
+                            if (
+                                is_committed
+                                and self._reconnect
+                                and is_retryable_code(exc.code) is True
+                            ):
+                                if sse.id:
+                                    self.cursor = sse.id
+                                self._close_response()
+                                wait = _stream_backoff(self._attempt)
+                                self._attempt += 1
+                                time.sleep(wait)
+                                reconnecting = True
+                                break
+                            if not is_committed and self._reconnect:
+                                if self._yielded_provisional:
+                                    raise ResyncRequired(
+                                        self.cursor, exc.code or "incomplete_snapshot"
+                                    ) from exc
+                                self._close_response()
+                                self.cursor = None
+                                self._restarts += 1
+                                if self._reporter is not None:
+                                    self._reporter.record_restart()
+                                if self._restarts > MAX_BOOTSTRAP_RESTARTS:
+                                    raise BootstrapFailedError(
+                                        self._restarts, self._params.get("sport")
+                                    ) from exc
+                                wait = _stream_backoff(self._attempt)
+                                self._attempt += 1
+                                time.sleep(wait)
+                                reconnecting = True
+                                break
+                            raise
                         if sse.id is not None:
                             self.cursor = sse.id
                         if self._reporter is not None and frame is None and sse.event == "ping":
                             # Swallowed as data, but during a bootstrap a ping is
                             # the proof the connection is alive rather than hung.
                             self._reporter.record_ping()
-                        if frame is not None:
+                        if (
+                            isinstance(frame, SyncFrame)
+                            or (
+                                sse.id is not None
+                                and sse.id != opening_cursor
+                                and not isinstance(frame, ReadyFrame)
+                            )
+                            or (time.monotonic() - opened_at >= _HEALTHY_UPTIME_SECONDS)
+                        ):
                             self._attempt = 0
+                        if frame is not None:
                             if self._reporter is not None:
                                 if isinstance(frame, SyncFrame):
                                     self._reporter.stop(synced=True)
@@ -213,25 +373,37 @@ class Stream:
                                     self._reporter.record(frame_name(frame))
                             if isinstance(frame, SyncFrame):
                                 self._synced = True
+                                self._yielded_provisional = False
+                            elif (
+                                not self._synced
+                                and self._params.get("snapshot") == "full"
+                                and not isinstance(frame, ReadyFrame)
+                            ):
+                                self._yielded_provisional = True
                             yield frame
-                    self.close()
+                    if reconnecting:
+                        continue
+                    self._close_response()
                     if not self._reconnect:
                         return
                     if not self._synced and self._params.get("snapshot") == "full":
                         raise ResyncRequired(self.cursor, "incomplete_snapshot")
+                    wait = _stream_backoff(self._attempt)
+                    self._attempt += 1
+                    time.sleep(wait)
                     continue
                 except ResyncRequired:
                     self.close()
                     raise
-                except httpx.TransportError as exc:
-                    self.close()
+                except (httpx.TransportError, httpx.DecodingError) as exc:
+                    self._close_response()
                     if not self._reconnect:
                         raise APIConnectionError("/v2/stream", exc) from exc
                     if not self._synced and self._params.get("snapshot") == "full":
+                        if self._yielded_provisional:
+                            raise ResyncRequired(self.cursor, "incomplete_snapshot") from exc
                         # No resumable position exists until `sync`, so the whole
-                        # snapshot starts again and every frame so far is lost.
-                        # Say so: a silent restart is indistinguishable from a
-                        # bootstrap that is merely slow.
+                        # snapshot starts again.
                         self.cursor = None
                         self._restarts += 1
                         if self._reporter is not None:
@@ -240,6 +412,9 @@ class Stream:
                             raise BootstrapFailedError(
                                 self._restarts, self._params.get("sport")
                             ) from exc
+                    wait = _stream_backoff(self._attempt)
+                    self._attempt += 1
+                    time.sleep(wait)
                     continue
         except KeyboardInterrupt:
             raise
@@ -256,12 +431,16 @@ class AsyncStream:
         reconnect: bool,
         progress: ProgressCallback | None = None,
         progress_interval: float = DEFAULT_INTERVAL,
+        compress: StreamCompression | None = None,
     ) -> None:
         self._client = client
         self._params = dict(params)
         self._reconnect = reconnect
+        self._compress: StreamCompression | None = validate_compression(compress)
         self._response: httpx.Response | None = None
         self._attempt = 0
+        self._connected_once = False
+        self._yielded_provisional = False
         self.cursor: str | None = params.get("cursor")
         self.trace_id: str | None = None
         self._synced = False
@@ -280,56 +459,72 @@ class AsyncStream:
         return _stream_continuation(self._params, self.cursor)
 
     async def _open(self) -> httpx.Response:
-        extra, query = stream_headers_and_query(self._params, self.cursor)
-        headers = {**self._client._headers, **extra}
+        extra, query = stream_headers_and_query(self._params, self.cursor, compress=self._compress)
+        headers = extra if self._client._owns_client else {**self._client._headers, **extra}
+        url = "/v2/stream" if self._client._owns_client else self._client.base_url + "/v2/stream"
+        timeout = httpx.Timeout(STREAM_READ_TIMEOUT, connect=self._client._connect_timeout)
         request = self._client._raw.build_request(
             "GET",
-            "/v2/stream",
+            url,
             params=flatten(query),
             headers=headers,
-            timeout=httpx.Timeout(STREAM_READ_TIMEOUT, connect=10.0),
+            timeout=timeout,
         )
-        response = await self._client._raw.send(request, stream=True)
-        if response.status_code >= 400:
-            raw = await response.aread()
+        if self._client._owns_client:
+            response = await self._client._raw.send(request, stream=True)
+        else:
+            response = await self._client._raw.send(request, stream=True, follow_redirects=False)
+        if 300 <= response.status_code < 400:
+            location = response.headers.get("location")
+            status_code = response.status_code
             await response.aclose()
-            from ._exceptions import error_for_status
-
-            err = error_for_status(
-                response.status_code,
-                path="/v2/stream",
-                body=safe_json(httpx.Response(response.status_code, content=raw)),
-                request_id=response.headers.get("x-request-id") or None,
-                trace_id=response.headers.get("x-trace-id") or None,
-                retry_after=parse_retry_after(response),
-                rate_limit=RateLimit.from_headers(response.headers),
-            )
-            if err.code is not None and (
-                response.status_code == RESYNC_STATUS or err.code in RESYNC_CODES
-            ):
-                raise ResyncRequired(self.cursor, err.code or "conflict") from err
-            raise err
+            raise UnexpectedRedirectError("/v2/stream", status_code, location)
+        if response.status_code >= 400:
+            try:
+                raw = await response.aread()
+                _raise_stream_status_error(response, self.cursor, raw)
+            finally:
+                await response.aclose()
+        try:
+            _validate_stream_ok_headers(response, self.cursor, self._compress)
+        except Exception:
+            await response.aclose()
+            raise
         self.trace_id = response.headers.get("x-trace-id") or None
         # The stream declares the budget headers too, so a long-lived consumer
         # can see its remaining monthly quota without issuing a REST call.
         self._client.rate_limit = (
             RateLimit.from_headers(response.headers) or self._client.rate_limit
         )
+        self._connected_once = True
         return response
 
-    async def _open_with_retry(self) -> httpx.Response:
+    async def _open_with_retry(self, *, is_reconnect: bool = False) -> httpx.Response:
         while True:
             try:
                 return await self._open()
-            except httpx.TransportError as exc:
+            except (httpx.TransportError, httpx.DecodingError) as exc:
                 if not self._reconnect:
                     raise APIConnectionError("/v2/stream", exc) from exc
-            wait = _stream_backoff(self._attempt)
+                wait = _stream_backoff(self._attempt)
+            except APIStatusError as exc:
+                if not (is_reconnect and self._reconnect and _is_retryable_status_error(exc)):
+                    raise
+                wait = (
+                    exc.retry_after
+                    if exc.retry_after is not None
+                    else transport_retry_delay(self._attempt)
+                )
             self._attempt += 1
             await asyncio.sleep(wait)
 
+    async def _close_response(self) -> None:
+        if self._response is not None:
+            await self._response.aclose()
+            self._response = None
+
     async def __aenter__(self) -> AsyncStream:
-        self._response = await self._open_with_retry()
+        self._response = await self._open_with_retry(is_reconnect=False)
         if self._reporter is not None:
             self._reporter.start()
         return self
@@ -340,26 +535,74 @@ class AsyncStream:
     async def close(self) -> None:
         if self._reporter is not None:
             self._reporter.stop()
-        if self._response is not None:
-            await self._response.aclose()
-            self._response = None
+        await self._close_response()
 
     async def __aiter__(self) -> AsyncIterator[StreamFrame]:
         try:
             while True:
                 if self._response is None:
-                    self._response = await self._open_with_retry()
+                    self._response = await self._open_with_retry(is_reconnect=self._connected_once)
+                if self._reporter is not None:
+                    self._reporter.start()
+                opening_cursor = self.cursor
+                opened_at = time.monotonic()
+                reconnecting = False
                 try:
                     async for sse in aiter_sse(self._response.aiter_bytes()):
-                        frame = frame_from_sse(sse)
+                        try:
+                            frame = frame_from_sse(sse)
+                        except APIStatusError as exc:
+                            is_committed = self._synced or self._params.get("snapshot") != "full"
+                            if (
+                                is_committed
+                                and self._reconnect
+                                and is_retryable_code(exc.code) is True
+                            ):
+                                if sse.id:
+                                    self.cursor = sse.id
+                                await self._close_response()
+                                wait = _stream_backoff(self._attempt)
+                                self._attempt += 1
+                                await asyncio.sleep(wait)
+                                reconnecting = True
+                                break
+                            if not is_committed and self._reconnect:
+                                if self._yielded_provisional:
+                                    raise ResyncRequired(
+                                        self.cursor, exc.code or "incomplete_snapshot"
+                                    ) from exc
+                                await self._close_response()
+                                self.cursor = None
+                                self._restarts += 1
+                                if self._reporter is not None:
+                                    self._reporter.record_restart()
+                                if self._restarts > MAX_BOOTSTRAP_RESTARTS:
+                                    raise BootstrapFailedError(
+                                        self._restarts, self._params.get("sport")
+                                    ) from exc
+                                wait = _stream_backoff(self._attempt)
+                                self._attempt += 1
+                                await asyncio.sleep(wait)
+                                reconnecting = True
+                                break
+                            raise
                         if sse.id is not None:
                             self.cursor = sse.id
                         if self._reporter is not None and frame is None and sse.event == "ping":
                             # Swallowed as data, but during a bootstrap a ping is
                             # the proof the connection is alive rather than hung.
                             self._reporter.record_ping()
-                        if frame is not None:
+                        if (
+                            isinstance(frame, SyncFrame)
+                            or (
+                                sse.id is not None
+                                and sse.id != opening_cursor
+                                and not isinstance(frame, ReadyFrame)
+                            )
+                            or (time.monotonic() - opened_at >= _HEALTHY_UPTIME_SECONDS)
+                        ):
                             self._attempt = 0
+                        if frame is not None:
                             if self._reporter is not None:
                                 if isinstance(frame, SyncFrame):
                                     self._reporter.stop(synced=True)
@@ -371,25 +614,35 @@ class AsyncStream:
                                     self._reporter.record(frame_name(frame))
                             if isinstance(frame, SyncFrame):
                                 self._synced = True
+                                self._yielded_provisional = False
+                            elif (
+                                not self._synced
+                                and self._params.get("snapshot") == "full"
+                                and not isinstance(frame, ReadyFrame)
+                            ):
+                                self._yielded_provisional = True
                             yield frame
-                    await self.close()
+                    if reconnecting:
+                        continue
+                    await self._close_response()
                     if not self._reconnect:
                         return
                     if not self._synced and self._params.get("snapshot") == "full":
                         raise ResyncRequired(self.cursor, "incomplete_snapshot")
+                    wait = _stream_backoff(self._attempt)
+                    self._attempt += 1
+                    await asyncio.sleep(wait)
                     continue
                 except ResyncRequired:
                     await self.close()
                     raise
-                except httpx.TransportError as exc:
-                    await self.close()
+                except (httpx.TransportError, httpx.DecodingError) as exc:
+                    await self._close_response()
                     if not self._reconnect:
                         raise APIConnectionError("/v2/stream", exc) from exc
                     if not self._synced and self._params.get("snapshot") == "full":
-                        # No resumable position exists until `sync`, so the whole
-                        # snapshot starts again and every frame so far is lost.
-                        # Say so: a silent restart is indistinguishable from a
-                        # bootstrap that is merely slow.
+                        if self._yielded_provisional:
+                            raise ResyncRequired(self.cursor, "incomplete_snapshot") from exc
                         self.cursor = None
                         self._restarts += 1
                         if self._reporter is not None:
@@ -398,6 +651,9 @@ class AsyncStream:
                             raise BootstrapFailedError(
                                 self._restarts, self._params.get("sport")
                             ) from exc
+                    wait = _stream_backoff(self._attempt)
+                    self._attempt += 1
+                    await asyncio.sleep(wait)
                     continue
         except (KeyboardInterrupt, asyncio.CancelledError):
             raise
@@ -414,6 +670,11 @@ class Watch:
         for frame in live:
             ...
     ```
+
+    When `frames` omits `"odds"`, the initial snapshot's `odds` are not
+    maintained on live frames. Pass `on_resync` to observe replacement
+    snapshots after a server resync (e.g. to clear a `ChangeTracker` or
+    rebind a local reference).
     """
 
     def __init__(
@@ -423,28 +684,81 @@ class Watch:
         *,
         source: Sequence[str] | str | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
+        frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
+        compress: StreamCompression | None = None,
         reconnect: bool = True,
+        on_resync: Callable[[EventSnapshot], None] | None = None,
     ) -> None:
         self._client = client
         self._event_id = event_id
         self._source = source
         self._include: Sequence[IncludeFlag] | IncludeFlag | None = include
+        self._frames = normalize_frames(frames)
+        self._compress: StreamCompression | None = validate_compression(compress)
         self._reconnect = reconnect
-        self.snapshot: EventSnapshot | None = None
+        self._on_resync = on_resync
+        self._snapshot: EventSnapshot | None = None
         self._stream: Stream | None = None
+        self._start_cursor: str | None = None
         self._resyncs = 0
+
+    @property
+    def snapshot(self) -> EventSnapshot:
+        """The current REST snapshot backing this watch."""
+        if self._snapshot is None:
+            raise RuntimeError("Watch must be used as a context manager")
+        return self._snapshot
+
+    @property
+    def cursor(self) -> str | None:
+        return self._stream.cursor if self._stream is not None else None
+
+    @property
+    def trace_id(self) -> str | None:
+        return self._stream.trace_id if self._stream is not None else None
+
+    @property
+    def continuation(self) -> StreamContinuation | None:
+        return self._stream.continuation if self._stream is not None else None
 
     def _open(self, resync_token: str | None = None) -> None:
         if self._stream is not None:
             self._stream.close()
-        self.snapshot = self._client.events.snapshot(
-            self._event_id,
-            source=self._source,
-            include=self._include,
-            resync_token=resync_token,
-        )
-        self._stream = self._client.follow(self.snapshot, reconnect=self._reconnect)
-        self._stream.__enter__()
+            self._stream = None
+        token = resync_token
+        while True:
+            snap = self._client.events.snapshot(
+                self._event_id,
+                source=self._source,
+                include=self._include,
+                resync_token=token,
+            )
+            stream = self._client.follow(
+                snap,
+                frames=self._frames or None,
+                compress=self._compress,
+                reconnect=self._reconnect,
+            )
+            try:
+                stream.__enter__()
+            except ResyncRequired as resync:
+                stream.close()
+                self._resyncs += 1
+                if not self._reconnect or self._resyncs > MAX_CONSECUTIVE_RESYNCS:
+                    raise
+                if self._resyncs > 1:
+                    time.sleep(_stream_backoff(self._resyncs - 1))
+                token = resync.resync_token
+                continue
+            self._snapshot = snap
+            self._stream = stream
+            self._start_cursor = snap.stream.cursor if snap.stream is not None else None
+            return
+
+    def close(self) -> None:
+        if self._stream is not None:
+            self._stream.close()
+            self._stream = None
 
     def __enter__(self) -> Watch:
         self._open()
@@ -453,6 +767,7 @@ class Watch:
     def __exit__(self, *exc: object) -> None:
         if self._stream is not None:
             self._stream.__exit__(*exc)
+            self._stream = None
 
     def __iter__(self) -> Iterator[StreamFrame]:
         if self._stream is None:
@@ -460,18 +775,26 @@ class Watch:
         while True:
             try:
                 for frame in self._stream:
-                    # Frames are flowing, so the last bootstrap worked. The
-                    # budget below is for consecutive failures, not a lifetime
-                    # cap: a resync is routine, and a long-running consumer
-                    # would otherwise die after the eighth one.
-                    self._resyncs = 0
+                    # Reset once replay commits (`sync`) or cursor advances past
+                    # the bootstrap position (works on quiet `frames=event` streams
+                    # via pings too, without resetting on `ready` alone).
+                    if isinstance(frame, SyncFrame) or (
+                        not isinstance(frame, ReadyFrame)
+                        and self._stream.cursor is not None
+                        and self._stream.cursor != self._start_cursor
+                    ):
+                        self._resyncs = 0
                     yield frame
                 return
             except ResyncRequired as resync:
                 self._resyncs += 1
                 if not self._reconnect or self._resyncs > MAX_CONSECUTIVE_RESYNCS:
                     raise
+                if self._resyncs > 1:
+                    time.sleep(_stream_backoff(self._resyncs - 1))
                 self._open(resync.resync_token)
+                if self._on_resync is not None:
+                    self._on_resync(self.snapshot)
 
 
 class AsyncWatch:
@@ -482,28 +805,81 @@ class AsyncWatch:
         *,
         source: Sequence[str] | str | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
+        frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
+        compress: StreamCompression | None = None,
         reconnect: bool = True,
+        on_resync: Callable[[EventSnapshot], None] | None = None,
     ) -> None:
         self._client = client
         self._event_id = event_id
         self._source = source
         self._include: Sequence[IncludeFlag] | IncludeFlag | None = include
+        self._frames = normalize_frames(frames)
+        self._compress: StreamCompression | None = validate_compression(compress)
         self._reconnect = reconnect
-        self.snapshot: EventSnapshot | None = None
+        self._on_resync = on_resync
+        self._snapshot: EventSnapshot | None = None
         self._stream: AsyncStream | None = None
+        self._start_cursor: str | None = None
         self._resyncs = 0
+
+    @property
+    def snapshot(self) -> EventSnapshot:
+        """The current REST snapshot backing this watch."""
+        if self._snapshot is None:
+            raise RuntimeError("AsyncWatch must be used as a context manager")
+        return self._snapshot
+
+    @property
+    def cursor(self) -> str | None:
+        return self._stream.cursor if self._stream is not None else None
+
+    @property
+    def trace_id(self) -> str | None:
+        return self._stream.trace_id if self._stream is not None else None
+
+    @property
+    def continuation(self) -> StreamContinuation | None:
+        return self._stream.continuation if self._stream is not None else None
 
     async def _open(self, resync_token: str | None = None) -> None:
         if self._stream is not None:
             await self._stream.close()
-        self.snapshot = await self._client.events.snapshot(
-            self._event_id,
-            source=self._source,
-            include=self._include,
-            resync_token=resync_token,
-        )
-        self._stream = self._client.follow(self.snapshot, reconnect=self._reconnect)
-        await self._stream.__aenter__()
+            self._stream = None
+        token = resync_token
+        while True:
+            snap = await self._client.events.snapshot(
+                self._event_id,
+                source=self._source,
+                include=self._include,
+                resync_token=token,
+            )
+            stream = self._client.follow(
+                snap,
+                frames=self._frames or None,
+                compress=self._compress,
+                reconnect=self._reconnect,
+            )
+            try:
+                await stream.__aenter__()
+            except ResyncRequired as resync:
+                await stream.close()
+                self._resyncs += 1
+                if not self._reconnect or self._resyncs > MAX_CONSECUTIVE_RESYNCS:
+                    raise
+                if self._resyncs > 1:
+                    await asyncio.sleep(_stream_backoff(self._resyncs - 1))
+                token = resync.resync_token
+                continue
+            self._snapshot = snap
+            self._stream = stream
+            self._start_cursor = snap.stream.cursor if snap.stream is not None else None
+            return
+
+    async def close(self) -> None:
+        if self._stream is not None:
+            await self._stream.close()
+            self._stream = None
 
     async def __aenter__(self) -> AsyncWatch:
         await self._open()
@@ -512,6 +888,7 @@ class AsyncWatch:
     async def __aexit__(self, *exc: object) -> None:
         if self._stream is not None:
             await self._stream.__aexit__(*exc)
+            self._stream = None
 
     async def __aiter__(self) -> AsyncIterator[StreamFrame]:
         if self._stream is None:
@@ -519,14 +896,23 @@ class AsyncWatch:
         while True:
             try:
                 async for frame in self._stream:
-                    self._resyncs = 0
+                    if isinstance(frame, SyncFrame) or (
+                        not isinstance(frame, ReadyFrame)
+                        and self._stream.cursor is not None
+                        and self._stream.cursor != self._start_cursor
+                    ):
+                        self._resyncs = 0
                     yield frame
                 return
             except ResyncRequired as resync:
                 self._resyncs += 1
                 if not self._reconnect or self._resyncs > MAX_CONSECUTIVE_RESYNCS:
                     raise
+                if self._resyncs > 1:
+                    await asyncio.sleep(_stream_backoff(self._resyncs - 1))
                 await self._open(resync.resync_token)
+                if self._on_resync is not None:
+                    self._on_resync(self.snapshot)
 
 
 def _continuation_scope(stream: StreamContinuation) -> RacingScope:
@@ -549,6 +935,7 @@ def _stream_continuation(params: Mapping[str, Any], cursor: str) -> StreamContin
         value = params.get(name) or ()
         return list(value) if not isinstance(value, str) else [value]
 
+    frames = values("frames")
     continuation = StreamContinuation(
         cursor=cursor,
         event=values("event"),
@@ -561,13 +948,16 @@ def _stream_continuation(params: Mapping[str, Any], cursor: str) -> StreamContin
         entrant=values("entrant"),
         start_from=params.get("startFrom"),
         start_to=params.get("startTo"),
+        frames=frames,
     )
     # The same request the server's `stream.url` names: scope, snapshot=none
-    # and cursor, keys sorted.
+    # and cursor, keys sorted (plus SDK frame selection when narrowed).
     query = {
         name: values(name)
         for name in ("sport", "country", "meeting", "venue", "key", "entrant", "event", "source")
     }
+    if frames:
+        query["frames"] = frames
     for name in ("startFrom", "startTo"):
         if params.get(name):
             query[name] = [params[name]]
@@ -594,21 +984,38 @@ class Betwatch:
         api_key: str | None = None,
         *,
         base_url: str | None = None,
-        timeout: httpx.Timeout | None = None,
+        timeout: float | httpx.Timeout | None = None,
         max_retries: int = DEFAULT_MAX_RETRIES,
+        transport: httpx.BaseTransport | None = None,
+        http_client: httpx.Client | None = None,
+        stream_compression: StreamCompression | None = None,
     ) -> None:
         if not isinstance(max_retries, int) or isinstance(max_retries, bool) or max_retries < 0:
             raise ValueError("max_retries must be a non-negative integer")
+        if transport is not None and http_client is not None:
+            raise ValueError("pass at most one of transport or http_client")
         self.api_key = require_key(api_key)
         self.base_url = resolve_base_url(base_url)
         self.max_retries = max_retries
+        self.stream_compression: StreamCompression | None = validate_compression(stream_compression)
         self.rate_limit: RateLimit | None = None
         self._headers = default_headers(self.api_key)
-        self._raw = httpx.Client(
-            base_url=self.base_url,
-            headers=self._headers,
-            timeout=timeout or httpx.Timeout(30.0, connect=10.0),
+        resolved_timeout = _resolve_timeout(timeout)
+        self._connect_timeout = (
+            resolved_timeout.connect if resolved_timeout.connect is not None else 10.0
         )
+        if http_client is not None:
+            self._raw = http_client
+            self._owns_client = False
+        else:
+            self._raw = httpx.Client(
+                base_url=self.base_url,
+                headers=self._headers,
+                timeout=resolved_timeout,
+                transport=transport,
+                follow_redirects=False,
+            )
+            self._owns_client = True
         self.events = Events(self)
         self.odds = OddsResource(self)
         self.entrants = Entrants(self)
@@ -617,8 +1024,12 @@ class Betwatch:
         self.competitors = Competitors(self)
         self.sources = Sources(self)
 
+    def __repr__(self) -> str:
+        return f"Betwatch(base_url={self.base_url!r})"
+
     def close(self) -> None:
-        self._raw.close()
+        if self._owns_client:
+            self._raw.close()
 
     def __enter__(self) -> Betwatch:
         return self
@@ -630,22 +1041,37 @@ class Betwatch:
         query = flatten(params or {})
         for attempt in range(self.max_retries + 1):
             try:
-                response = self._raw.get(path, params=query)
+                if self._owns_client:
+                    response = self._raw.get(path, params=query)
+                else:
+                    response = self._raw.get(
+                        self.base_url + path,
+                        params=query,
+                        headers=self._headers,
+                        follow_redirects=False,
+                    )
             except httpx.TimeoutException as exc:
                 if attempt >= self.max_retries:
                     raise APITimeoutError(path, exc) from exc
-                time.sleep(min(0.5 * (2**attempt), 8.0))
+                time.sleep(transport_retry_delay(attempt))
                 continue
             except httpx.TransportError as exc:
                 if attempt >= self.max_retries:
                     raise APIConnectionError(path, exc) from exc
-                time.sleep(min(0.5 * (2**attempt), 8.0))
-                continue
-            if attempt < self.max_retries and should_retry_status(response):
-                time.sleep(retry_after_seconds(response, attempt))
+                time.sleep(transport_retry_delay(attempt))
                 continue
             self.rate_limit = RateLimit.from_headers(response.headers) or self.rate_limit
-            raise_if_error(response, path)
+            error_body = safe_json(response) if response.status_code >= 400 else None
+            if attempt < self.max_retries and should_retry_status(response, body=error_body):
+                retry_after = parse_retry_after(response)
+                if retry_after is None or retry_after <= _MAX_RETRY_AFTER:
+                    time.sleep(
+                        retry_after
+                        if retry_after is not None
+                        else retry_after_seconds(response, attempt)
+                    )
+                    continue
+            raise_if_error(response, path, body=error_body)
             return decode_model(path, response.content, model)
         raise AssertionError("unreachable request loop")
 
@@ -655,7 +1081,7 @@ class Betwatch:
         /,
         *,
         limit: int | None = None,
-        include: Sequence[IncludeFlag] | IncludeFlag | None = None,
+        include: Sequence[EventIncludeFlag] | EventIncludeFlag | None = None,
         resync_token: str | None = None,
     ) -> ScopeSnapshot:
         """Current state for a page of races, plus the handoff to follow them.
@@ -732,29 +1158,36 @@ class Betwatch:
         self,
         source: EventSnapshot | ScopeSnapshot | StreamContinuation,
         *,
+        frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
+        compress: StreamCompression | None = None,
         reconnect: bool = True,
-        progress: ProgressCallback | None = None,
     ) -> Stream:
         """Subscribe after a REST snapshot, from either kind.
 
         The server-issued continuation carries the cursor and filters, so the
         scope cannot drift between the read and subscription. Persist
         ``stream.continuation`` and pass it here to resume after a restart.
+        Pass ``frames=("event", "entrant")`` to receive results and scratchings
+        without odds traffic.
         """
         continuation = source if isinstance(source, StreamContinuation) else source.stream
         if continuation is None:
             raise ValueError(
                 "This snapshot has no stream handoff; request a full, unfiltered snapshot."
             )
+        effective_frames = _resolve_follow_frames(continuation, frames)
+        params: dict[str, Any] = {
+            "cursor": continuation.cursor,
+            "snapshot": "none",
+            **_continuation_scope(continuation)._stream_filters(),
+        }
+        if effective_frames:
+            params["frames"] = effective_frames
         return Stream(
             self,
-            {
-                "cursor": continuation.cursor,
-                "snapshot": "none",
-                **_continuation_scope(continuation)._stream_filters(),
-            },
+            params,
             reconnect=reconnect,
-            progress=progress,
+            compress=compress if compress is not None else self.stream_compression,
         )
 
     def watch(
@@ -763,7 +1196,10 @@ class Betwatch:
         *,
         source: Sequence[str] | str | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
+        frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
+        compress: StreamCompression | None = None,
         reconnect: bool = True,
+        on_resync: Callable[[EventSnapshot], None] | None = None,
     ) -> Watch:
         """Snapshot one event and follow its stream. Preferred agent entrypoint."""
         return Watch(
@@ -771,7 +1207,10 @@ class Betwatch:
             event_id,
             source=source,
             include=include,
+            frames=frames,
+            compress=compress if compress is not None else self.stream_compression,
             reconnect=reconnect,
+            on_resync=on_resync,
         )
 
     def stream(
@@ -780,6 +1219,8 @@ class Betwatch:
         /,
         *,
         snapshot: SnapshotMode = "full",
+        frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
+        compress: StreamCompression | None = None,
         reconnect: bool = True,
         progress: ProgressCallback | None = None,
         progress_interval: float = DEFAULT_INTERVAL,
@@ -788,14 +1229,21 @@ class Betwatch:
 
         `progress=print_progress` reports the bootstrap while `snapshot=full`
         is being delivered — a broad scope sends nothing for tens of seconds
-        before the first frame, and looks hung without it.
+        before the first frame, and looks hung without it. Note that a
+        `snapshot="full"` stream excludes already-settled races; read REST for
+        historical results.
         """
+        effective_frames = normalize_frames(frames)
+        params: dict[str, Any] = {"snapshot": snapshot, **scope._stream_filters()}
+        if effective_frames:
+            params["frames"] = effective_frames
         return Stream(
             self,
-            {"snapshot": snapshot, **scope._stream_filters()},
+            params,
             reconnect=reconnect,
             progress=progress,
             progress_interval=progress_interval,
+            compress=compress if compress is not None else self.stream_compression,
         )
 
 
@@ -807,21 +1255,38 @@ class AsyncBetwatch:
         api_key: str | None = None,
         *,
         base_url: str | None = None,
-        timeout: httpx.Timeout | None = None,
+        timeout: float | httpx.Timeout | None = None,
         max_retries: int = DEFAULT_MAX_RETRIES,
+        transport: httpx.AsyncBaseTransport | None = None,
+        http_client: httpx.AsyncClient | None = None,
+        stream_compression: StreamCompression | None = None,
     ) -> None:
         if not isinstance(max_retries, int) or isinstance(max_retries, bool) or max_retries < 0:
             raise ValueError("max_retries must be a non-negative integer")
+        if transport is not None and http_client is not None:
+            raise ValueError("pass at most one of transport or http_client")
         self.api_key = require_key(api_key)
         self.base_url = resolve_base_url(base_url)
         self.max_retries = max_retries
+        self.stream_compression: StreamCompression | None = validate_compression(stream_compression)
         self.rate_limit: RateLimit | None = None
         self._headers = default_headers(self.api_key)
-        self._raw = httpx.AsyncClient(
-            base_url=self.base_url,
-            headers=self._headers,
-            timeout=timeout or httpx.Timeout(30.0, connect=10.0),
+        resolved_timeout = _resolve_timeout(timeout)
+        self._connect_timeout = (
+            resolved_timeout.connect if resolved_timeout.connect is not None else 10.0
         )
+        if http_client is not None:
+            self._raw = http_client
+            self._owns_client = False
+        else:
+            self._raw = httpx.AsyncClient(
+                base_url=self.base_url,
+                headers=self._headers,
+                timeout=resolved_timeout,
+                transport=transport,
+                follow_redirects=False,
+            )
+            self._owns_client = True
         self.events = AsyncEvents(self)
         self.odds = AsyncOddsResource(self)
         self.entrants = AsyncEntrants(self)
@@ -830,8 +1295,12 @@ class AsyncBetwatch:
         self.competitors = AsyncCompetitors(self)
         self.sources = AsyncSources(self)
 
+    def __repr__(self) -> str:
+        return f"AsyncBetwatch(base_url={self.base_url!r})"
+
     async def close(self) -> None:
-        await self._raw.aclose()
+        if self._owns_client:
+            await self._raw.aclose()
 
     async def __aenter__(self) -> AsyncBetwatch:
         return self
@@ -843,22 +1312,37 @@ class AsyncBetwatch:
         query = flatten(params or {})
         for attempt in range(self.max_retries + 1):
             try:
-                response = await self._raw.get(path, params=query)
+                if self._owns_client:
+                    response = await self._raw.get(path, params=query)
+                else:
+                    response = await self._raw.get(
+                        self.base_url + path,
+                        params=query,
+                        headers=self._headers,
+                        follow_redirects=False,
+                    )
             except httpx.TimeoutException as exc:
                 if attempt >= self.max_retries:
                     raise APITimeoutError(path, exc) from exc
-                await asyncio.sleep(min(0.5 * (2**attempt), 8.0))
+                await asyncio.sleep(transport_retry_delay(attempt))
                 continue
             except httpx.TransportError as exc:
                 if attempt >= self.max_retries:
                     raise APIConnectionError(path, exc) from exc
-                await asyncio.sleep(min(0.5 * (2**attempt), 8.0))
-                continue
-            if attempt < self.max_retries and should_retry_status(response):
-                await asyncio.sleep(retry_after_seconds(response, attempt))
+                await asyncio.sleep(transport_retry_delay(attempt))
                 continue
             self.rate_limit = RateLimit.from_headers(response.headers) or self.rate_limit
-            raise_if_error(response, path)
+            error_body = safe_json(response) if response.status_code >= 400 else None
+            if attempt < self.max_retries and should_retry_status(response, body=error_body):
+                retry_after = parse_retry_after(response)
+                if retry_after is None or retry_after <= _MAX_RETRY_AFTER:
+                    await asyncio.sleep(
+                        retry_after
+                        if retry_after is not None
+                        else retry_after_seconds(response, attempt)
+                    )
+                    continue
+            raise_if_error(response, path, body=error_body)
             return decode_model(path, response.content, model)
         raise AssertionError("unreachable request loop")
 
@@ -868,7 +1352,7 @@ class AsyncBetwatch:
         /,
         *,
         limit: int | None = None,
-        include: Sequence[IncludeFlag] | IncludeFlag | None = None,
+        include: Sequence[EventIncludeFlag] | EventIncludeFlag | None = None,
         resync_token: str | None = None,
     ) -> ScopeSnapshot:
         """Current state for a page of races, plus the handoff to follow them.
@@ -878,7 +1362,7 @@ class AsyncBetwatch:
         ```python
         scope = RacingScope(sport="thoroughbred", country="au")
         snap = await client.snapshot(scope)
-        with client.follow(snap) as live:
+        async with client.follow(snap) as live:
             ...
         ```
 
@@ -893,9 +1377,9 @@ class AsyncBetwatch:
 
         ```python
         page = await client.snapshot(scope, limit=10)
-        with client.follow(page) as live:      # attached in ~5s, not ~50s
+        async with client.follow(page) as live:  # attached in ~5s, not ~50s
             rest = page
-            while rest.next:                   # fill in the card as it streams
+            while rest.next:                     # fill in the card as it streams
                 rest = await client.snapshot_page(after=rest.next)
         ```
 
@@ -939,8 +1423,9 @@ class AsyncBetwatch:
         self,
         source: EventSnapshot | ScopeSnapshot | StreamContinuation,
         *,
+        frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
+        compress: StreamCompression | None = None,
         reconnect: bool = True,
-        progress: ProgressCallback | None = None,
     ) -> AsyncStream:
         """Subscribe after a snapshot or server-issued continuation."""
         continuation = source if isinstance(source, StreamContinuation) else source.stream
@@ -948,15 +1433,19 @@ class AsyncBetwatch:
             raise ValueError(
                 "This snapshot has no stream handoff; request a full, unfiltered snapshot."
             )
+        effective_frames = _resolve_follow_frames(continuation, frames)
+        params: dict[str, Any] = {
+            "cursor": continuation.cursor,
+            "snapshot": "none",
+            **_continuation_scope(continuation)._stream_filters(),
+        }
+        if effective_frames:
+            params["frames"] = effective_frames
         return AsyncStream(
             self,
-            {
-                "cursor": continuation.cursor,
-                "snapshot": "none",
-                **_continuation_scope(continuation)._stream_filters(),
-            },
+            params,
             reconnect=reconnect,
-            progress=progress,
+            compress=compress if compress is not None else self.stream_compression,
         )
 
     def watch(
@@ -965,14 +1454,20 @@ class AsyncBetwatch:
         *,
         source: Sequence[str] | str | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
+        frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
+        compress: StreamCompression | None = None,
         reconnect: bool = True,
+        on_resync: Callable[[EventSnapshot], None] | None = None,
     ) -> AsyncWatch:
         return AsyncWatch(
             self,
             event_id,
             source=source,
             include=include,
+            frames=frames,
+            compress=compress if compress is not None else self.stream_compression,
             reconnect=reconnect,
+            on_resync=on_resync,
         )
 
     def stream(
@@ -981,14 +1476,21 @@ class AsyncBetwatch:
         /,
         *,
         snapshot: SnapshotMode = "full",
+        frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
+        compress: StreamCompression | None = None,
         reconnect: bool = True,
         progress: ProgressCallback | None = None,
         progress_interval: float = DEFAULT_INTERVAL,
     ) -> AsyncStream:
+        effective_frames = normalize_frames(frames)
+        params: dict[str, Any] = {"snapshot": snapshot, **scope._stream_filters()}
+        if effective_frames:
+            params["frames"] = effective_frames
         return AsyncStream(
             self,
-            {"snapshot": snapshot, **scope._stream_filters()},
+            params,
             reconnect=reconnect,
             progress=progress,
             progress_interval=progress_interval,
+            compress=compress if compress is not None else self.stream_compression,
         )

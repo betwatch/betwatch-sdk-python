@@ -271,5 +271,206 @@ def test_bootstrap_restarts_are_bounded() -> None:
 
     assert MAX_BOOTSTRAP_RESTARTS >= 1
     err = BootstrapFailedError(4, ["thoroughbred"])
+    assert err.scope == ["thoroughbred"]
     assert "restarted 4 times" in str(err)
     assert "client.snapshot(" in str(err), "must name the way out"
+
+
+def test_bootstrap_reporter_survives_restart_and_emits_final_sync(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+
+    from betwatch import Betwatch, RacingScope, SyncFrame
+
+    monkeypatch.setattr("betwatch._client.time.sleep", lambda _: None)
+    opens = 0
+
+    class FakeResp:
+        def __init__(self, fail: bool) -> None:
+            self._fail = fail
+
+        def iter_bytes(self):
+            if self._fail:
+                raise httpx.ReadError("dropped before first frame")
+            yield b'event: sync\nid: cur_sync\ndata: {"cursor":"cur_sync"}\n\n'
+
+        def close(self) -> None:
+            return None
+
+    seen: list[StreamProgress] = []
+    with Betwatch(api_key="test_key_0001", base_url="http://localhost:8888") as client:
+        stream = client.stream(
+            RacingScope(event="evt_1"),
+            snapshot="full",
+            reconnect=True,
+            progress=seen.append,
+            progress_interval=30.0,
+        )
+
+        def fake_open() -> FakeResp:
+            nonlocal opens
+            opens += 1
+            return FakeResp(fail=(opens == 1))
+
+        object.__setattr__(stream, "_open", fake_open)
+        # Also exercises lazy reporter start when iterated without `with`.
+        it = iter(stream)
+        first = next(it)
+        stream.close()
+
+    assert isinstance(first, SyncFrame)
+    assert any(p.restarts == 1 and not p.synced for p in seen)
+    assert seen[-1].synced is True and seen[-1].restarts == 1
+
+
+def test_change_tracker_odds_set_entrant_result_and_confirmation() -> None:
+    from betwatch import ChangeTracker, OddsSetFrame
+    from betwatch.types.stream import frame_for_event
+
+    tracker = ChangeTracker()
+    odds_set = frame_for_event(
+        "odds_set",
+        "cur_1",
+        msgspec.json.encode(
+            {
+                "eventId": "evt_1",
+                "key": "win",
+                "items": [
+                    {
+                        "id": f"odd_{i}",
+                        "eventId": "evt_1",
+                        "key": "win",
+                        "source": {"id": "sportsbet", "name": "Sportsbet", "kind": "bookmaker"},
+                        "state": "available",
+                        "confirmation": "unconfirmed",
+                        "price": 3.0 + i,
+                    }
+                    for i in range(3)
+                ],
+            }
+        ),
+    )
+    assert isinstance(odds_set, OddsSetFrame)
+    assert tracker.changed(odds_set) is True
+    # Every row in the batch was recorded (no `any()` short-circuiting).
+    assert tracker.changed(odds_set) is False
+    assert len(tracker) == 3
+
+    # Confirmation transition is detected.
+    confirmed = frame_for_event(
+        "odds",
+        "cur_2",
+        msgspec.json.encode(
+            {
+                "id": "odd_0",
+                "eventId": "evt_1",
+                "key": "win",
+                "source": {"id": "sportsbet", "name": "Sportsbet", "kind": "bookmaker"},
+                "state": "available",
+                "confirmation": "confirmed",
+                "price": 3.0,
+            }
+        ),
+    )
+    assert tracker.changed(confirmed) is True
+
+    # Entrant rider swap is detected even when scratched/entry_state are unchanged.
+    e1 = frame_for_event(
+        "entrant",
+        "cur_3",
+        msgspec.json.encode(
+            {
+                "id": "ent_1",
+                "eventId": "evt_1",
+                "competitorId": "cmp_1",
+                "name": "A",
+                "entryState": "listed",
+                "racing": {"number": 1, "rider": {"name": "J. McDonald"}},
+            }
+        ),
+    )
+    e2 = frame_for_event(
+        "entrant",
+        "cur_4",
+        msgspec.json.encode(
+            {
+                "id": "ent_1",
+                "eventId": "evt_1",
+                "competitorId": "cmp_1",
+                "name": "A",
+                "entryState": "listed",
+                "racing": {"number": 1, "rider": {"name": "C. Williams"}},
+            }
+        ),
+    )
+    assert tracker.changed(e1) is True
+    assert tracker.changed(e1) is False
+    assert tracker.changed(e2) is True
+
+    # StreamEvent.result ignores snapshot-only `entrants` enrichment and updatedAt,
+    # while detecting real placing corrections.
+    snap_ev = frame_for_event(
+        "event",
+        "cur_5",
+        msgspec.json.encode(
+            {
+                "id": "evt_1",
+                "status": "final",
+                "updatedAt": "2026-12-15T01:00:00Z",
+                "result": {
+                    "state": "final",
+                    "completeness": "complete",
+                    "fieldSize": 2,
+                    "positionsReported": 1,
+                    "updatedAt": "2026-12-15T01:00:00Z",
+                    "positions": [
+                        {
+                            "place": 1,
+                            "entrantIds": ["ent_1"],
+                            "entrants": [{"id": "ent_1", "number": 1, "name": "A"}],
+                        }
+                    ],
+                },
+            }
+        ),
+    )
+    live_same = frame_for_event(
+        "event",
+        "cur_6",
+        msgspec.json.encode(
+            {
+                "id": "evt_1",
+                "status": "final",
+                "updatedAt": "2026-12-15T01:00:05Z",
+                "result": {
+                    "state": "final",
+                    "completeness": "complete",
+                    "fieldSize": 2,
+                    "positionsReported": 1,
+                    "updatedAt": "2026-12-15T01:00:05Z",
+                    "positions": [{"place": 1, "entrantIds": ["ent_1"]}],
+                },
+            }
+        ),
+    )
+    live_corrected = frame_for_event(
+        "event",
+        "cur_7",
+        msgspec.json.encode(
+            {
+                "id": "evt_1",
+                "status": "final",
+                "result": {
+                    "state": "final",
+                    "completeness": "complete",
+                    "fieldSize": 2,
+                    "positionsReported": 1,
+                    "positions": [{"place": 1, "entrantIds": ["ent_2"]}],
+                },
+            }
+        ),
+    )
+    assert tracker.changed(snap_ev) is True
+    assert tracker.changed(live_same) is False
+    assert tracker.changed(live_corrected) is True

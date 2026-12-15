@@ -1,10 +1,21 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterator, Sequence
+from datetime import datetime
 from typing import TYPE_CHECKING
 
-from .._base_client import list_query
-from ..types.enums import EventStatus, IncludeFlag, Sport
+from .._base_client import list_query, path_segment
+from ..types.enums import (
+    EventIncludeFlag,
+    IncludeFlag,
+    OddsDepth,
+    RequestDividendPool,
+    RequestEventStatus,
+    RequestMarket,
+    RequestSourceKind,
+    RequestSport,
+    SnapshotView,
+)
 from ..types.event import Event, EventPage
 from ..types.snapshot import EventSnapshot
 from ._pagination import awalk, walk
@@ -15,14 +26,14 @@ if TYPE_CHECKING:
 
 def _event_list_query(
     *,
-    sport: Sequence[Sport] | Sport | None,
-    status: Sequence[EventStatus] | EventStatus | None,
+    sport: Sequence[RequestSport] | RequestSport | None,
+    status: Sequence[RequestEventStatus] | RequestEventStatus | None,
     country: Sequence[str] | str | None,
     meeting: Sequence[str] | str | None,
     event: Sequence[str] | str | None,
     venue: Sequence[str] | str | None,
-    start_from: str | None,
-    start_to: str | None,
+    start_from: datetime | str | None,
+    start_to: datetime | str | None,
     after: str | None,
     before: str | None,
     limit: int | None,
@@ -53,19 +64,19 @@ class Events:
     def list(
         self,
         *,
-        sport: Sequence[Sport] | Sport | None = None,
-        status: Sequence[EventStatus] | EventStatus | None = None,
+        sport: Sequence[RequestSport] | RequestSport | None = None,
+        status: Sequence[RequestEventStatus] | RequestEventStatus | None = None,
         country: Sequence[str] | str | None = None,
         meeting: Sequence[str] | str | None = None,
         event: Sequence[str] | str | None = None,
         venue: Sequence[str] | str | None = None,
-        start_from: str | None = None,
-        start_to: str | None = None,
+        start_from: datetime | str | None = None,
+        start_to: datetime | str | None = None,
         after: str | None = None,
         before: str | None = None,
         limit: int | None = None,
-        include: Sequence[IncludeFlag] | IncludeFlag | None = None,
-        pool: Sequence[str] | str | None = None,
+        include: Sequence[EventIncludeFlag] | EventIncludeFlag | None = None,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
     ) -> EventPage:
         """List events. `include` accepts `coverage` and/or `racing`.
 
@@ -101,17 +112,17 @@ class Events:
     def iter(
         self,
         *,
-        sport: Sequence[Sport] | Sport | None = None,
-        status: Sequence[EventStatus] | EventStatus | None = None,
+        sport: Sequence[RequestSport] | RequestSport | None = None,
+        status: Sequence[RequestEventStatus] | RequestEventStatus | None = None,
         country: Sequence[str] | str | None = None,
         meeting: Sequence[str] | str | None = None,
         event: Sequence[str] | str | None = None,
         venue: Sequence[str] | str | None = None,
-        start_from: str | None = None,
-        start_to: str | None = None,
+        start_from: datetime | str | None = None,
+        start_to: datetime | str | None = None,
         limit: int | None = None,
-        include: Sequence[IncludeFlag] | IncludeFlag | None = None,
-        pool: Sequence[str] | str | None = None,
+        include: Sequence[EventIncludeFlag] | EventIncludeFlag | None = None,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
     ) -> Iterator[Event]:
         """Walk every page of matching events.
 
@@ -141,23 +152,25 @@ class Events:
         self,
         id: str,
         *,
-        include: Sequence[str] | str | None = None,
-        pool: Sequence[str] | str | None = None,
+        include: Sequence[EventIncludeFlag] | EventIncludeFlag | None = None,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
     ) -> Event:
         """Fetch one event by public id (`evt_...`)."""
-        return self._client._get("/v2/events/" + id, list_query(include=include, pool=pool), Event)
+        return self._client._get(
+            "/v2/events/" + path_segment(id), list_query(include=include, pool=pool), Event
+        )
 
     def snapshot(
         self,
         id: str,
         *,
         source: Sequence[str] | str | None = None,
-        key: Sequence[str] | str | None = None,
-        source_kind: Sequence[str] | str | None = None,
+        key: Sequence[RequestMarket] | RequestMarket | None = None,
+        source_kind: Sequence[RequestSourceKind] | RequestSourceKind | None = None,
         max_age: int | None = None,
-        view: str | None = None,
-        depth: str | None = None,
-        pool: Sequence[str] | str | None = None,
+        view: SnapshotView | None = None,
+        depth: OddsDepth | None = None,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
         resync_token: str | None = None,
     ) -> EventSnapshot:
@@ -166,9 +179,13 @@ class Events:
         Ordinary full cards carry a stream cursor for `client.follow(snapshot)`.
         Summary, source-kind, age-filtered and top-depth reads have no handoff.
         `resync_token` waives the charge for a re-snapshot after a merge resync.
+
+        `include="history"` fills each `Odds.history` with that source's
+        fluctuations and doubles what the call costs against your monthly quota,
+        exactly like the equivalent `/v2/odds` read. Ask for it only when needed.
         """
         return self._client._get(
-            f"/v2/events/{id}/snapshot",
+            f"/v2/events/{path_segment(id)}/snapshot",
             {
                 **list_query(
                     source=source,
@@ -193,19 +210,19 @@ class AsyncEvents:
     async def list(
         self,
         *,
-        sport: Sequence[Sport] | Sport | None = None,
-        status: Sequence[EventStatus] | EventStatus | None = None,
+        sport: Sequence[RequestSport] | RequestSport | None = None,
+        status: Sequence[RequestEventStatus] | RequestEventStatus | None = None,
         country: Sequence[str] | str | None = None,
         meeting: Sequence[str] | str | None = None,
         event: Sequence[str] | str | None = None,
         venue: Sequence[str] | str | None = None,
-        start_from: str | None = None,
-        start_to: str | None = None,
+        start_from: datetime | str | None = None,
+        start_to: datetime | str | None = None,
         after: str | None = None,
         before: str | None = None,
         limit: int | None = None,
-        include: Sequence[IncludeFlag] | IncludeFlag | None = None,
-        pool: Sequence[str] | str | None = None,
+        include: Sequence[EventIncludeFlag] | EventIncludeFlag | None = None,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
     ) -> EventPage:
         return await self._client._aget(
             "/v2/events",
@@ -227,20 +244,20 @@ class AsyncEvents:
             EventPage,
         )
 
-    async def iter(
+    def iter(
         self,
         *,
-        sport: Sequence[Sport] | Sport | None = None,
-        status: Sequence[EventStatus] | EventStatus | None = None,
+        sport: Sequence[RequestSport] | RequestSport | None = None,
+        status: Sequence[RequestEventStatus] | RequestEventStatus | None = None,
         country: Sequence[str] | str | None = None,
         meeting: Sequence[str] | str | None = None,
         event: Sequence[str] | str | None = None,
         venue: Sequence[str] | str | None = None,
-        start_from: str | None = None,
-        start_to: str | None = None,
+        start_from: datetime | str | None = None,
+        start_to: datetime | str | None = None,
         limit: int | None = None,
-        include: Sequence[IncludeFlag] | IncludeFlag | None = None,
-        pool: Sequence[str] | str | None = None,
+        include: Sequence[EventIncludeFlag] | EventIncludeFlag | None = None,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
     ) -> AsyncIterator[Event]:
         """Walk every page of matching events.
 
@@ -264,18 +281,17 @@ class AsyncEvents:
                 after=after,
             )
 
-        async for row in awalk(fetch):
-            yield row
+        return awalk(fetch)
 
     async def retrieve(
         self,
         id: str,
         *,
-        include: Sequence[str] | str | None = None,
-        pool: Sequence[str] | str | None = None,
+        include: Sequence[EventIncludeFlag] | EventIncludeFlag | None = None,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
     ) -> Event:
         return await self._client._aget(
-            "/v2/events/" + id, list_query(include=include, pool=pool), Event
+            "/v2/events/" + path_segment(id), list_query(include=include, pool=pool), Event
         )
 
     async def snapshot(
@@ -283,12 +299,12 @@ class AsyncEvents:
         id: str,
         *,
         source: Sequence[str] | str | None = None,
-        key: Sequence[str] | str | None = None,
-        source_kind: Sequence[str] | str | None = None,
+        key: Sequence[RequestMarket] | RequestMarket | None = None,
+        source_kind: Sequence[RequestSourceKind] | RequestSourceKind | None = None,
         max_age: int | None = None,
-        view: str | None = None,
-        depth: str | None = None,
-        pool: Sequence[str] | str | None = None,
+        view: SnapshotView | None = None,
+        depth: OddsDepth | None = None,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
         resync_token: str | None = None,
     ) -> EventSnapshot:
@@ -299,13 +315,11 @@ class AsyncEvents:
         `resync_token` waives the charge for a re-snapshot after a merge resync.
 
         `include="history"` fills each `Odds.history` with that source's
-        fluctuations. It is honoured here as of contract 1.0.0 — it was
-        previously accepted and ignored — and doubles what the call costs
-        against your monthly quota, exactly like the equivalent `/v2/odds`
-        read. Ask for it only when you use it.
+        fluctuations and doubles what the call costs against your monthly quota,
+        exactly like the equivalent `/v2/odds` read. Ask for it only when needed.
         """
         return await self._client._aget(
-            f"/v2/events/{id}/snapshot",
+            f"/v2/events/{path_segment(id)}/snapshot",
             {
                 **list_query(
                     source=source,

@@ -31,3 +31,16 @@ def test_odds_list_requires_narrowing_filter() -> None:
 
 def test_typed_exceptions_are_public() -> None:
     assert issubclass(NotFoundError, betwatch.APIStatusError)
+
+
+def test_stream_types_and_iter_odds_are_public() -> None:
+    for name in (
+        "Stream",
+        "AsyncStream",
+        "iter_odds",
+        "StreamFrameKind",
+        "StreamFrameKinds",
+        "StreamCompression",
+    ):
+        assert name in betwatch.__all__, name
+        assert hasattr(betwatch, name), name

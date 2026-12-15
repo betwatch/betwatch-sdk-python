@@ -73,7 +73,7 @@ class AsyncSources:
             SourcePage,
         )
 
-    async def iter(
+    def iter(
         self,
         *,
         limit: int | None = None,
@@ -94,5 +94,4 @@ class AsyncSources:
                 after=after,
             )
 
-        async for row in awalk(fetch):
-            yield row
+        return awalk(fetch)

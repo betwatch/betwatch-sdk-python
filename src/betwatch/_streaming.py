@@ -76,6 +76,8 @@ def _lines(chunks: Iterable[bytes], state: list[bytes]) -> Iterator[bytes]:
 
 
 class SSEDecoder:
+    __slots__ = ("_data", "_event", "_last_event_id", "_partial", "_retry")
+
     def __init__(self) -> None:
         self._event: str | None = None
         self._data: list[bytes] = []
@@ -98,8 +100,7 @@ class SSEDecoder:
         return self._line(tail[:-1] if tail.endswith(b"\r") else tail)
 
     def iter_bytes(self, iterator: Iterable[bytes]) -> Iterator[ServerSentEvent]:
-        for chunk in iterator:
-            yield from self._feed((chunk,))
+        yield from self._feed(iterator)
         if (sse := self._finish()) is not None:
             yield sse
 
@@ -116,22 +117,18 @@ class SSEDecoder:
 
     def _line(self, line: bytes) -> ServerSentEvent | None:
         if not line:
-            if (
-                not self._event
-                and not self._data
-                and not self._last_event_id
-                and self._retry is None
-            ):
+            if not self._event and not self._data and self._retry is None:
                 return None
             data = self._data
+            payload = data[0] if len(data) == 1 else b"\n".join(data)
             sse = ServerSentEvent(
                 event=self._event,
-                data=data[0] if len(data) == 1 else b"\n".join(data),
+                data=payload,
                 id=self._last_event_id,
                 retry=self._retry,
             )
             self._event = None
-            self._data = []
+            data.clear()
             self._retry = None
             return sse
 
@@ -159,10 +156,18 @@ class SSEDecoder:
 
 # Control frames carry the position itself, so they cannot be id-less.
 _CURSOR_FRAMES = frozenset({"ready", "sync", "ping"})
+_CONTROL_DECODERS: dict[type[Any], msgspec.json.Decoder[Any]] = {
+    StreamCursor: msgspec.json.Decoder(StreamCursor),
+    StreamResync: msgspec.json.Decoder(StreamResync),
+    StreamError: msgspec.json.Decoder(StreamError),
+}
 
 
 def _control(sse: ServerSentEvent, model: type[Any]) -> Any:
     try:
+        decoder = _CONTROL_DECODERS.get(model)
+        if decoder is not None:
+            return decoder.decode(sse.raw or b"{}")
         return decode_json(sse.raw or b"{}", model)
     except (msgspec.DecodeError, msgspec.ValidationError) as exc:
         raise StreamDecodeError(sse.event or "", sse.id, exc) from exc

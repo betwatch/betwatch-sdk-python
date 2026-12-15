@@ -3,8 +3,9 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Iterator, Sequence
 from typing import TYPE_CHECKING
 
-from .._base_client import list_query
+from .._base_client import list_query, path_segment
 from .._exceptions import FilterRequiredError
+from ..types.enums import OddsDepth, OddsIncludeFlag, RequestMarket, RequestSourceKind
 from ..types.odds import Odds, OddsPage
 from ._pagination import awalk, walk
 
@@ -23,15 +24,15 @@ class OddsResource:
         entrant: Sequence[str] | str | None = None,
         meeting: Sequence[str] | str | None = None,
         venue: Sequence[str] | str | None = None,
-        key: Sequence[str] | str | None = None,
+        key: Sequence[RequestMarket] | RequestMarket | None = None,
         source: Sequence[str] | str | None = None,
-        source_kind: Sequence[str] | str | None = None,
+        source_kind: Sequence[RequestSourceKind] | RequestSourceKind | None = None,
         max_age: int | None = None,
-        depth: str | None = None,
+        depth: OddsDepth | None = None,
         after: str | None = None,
         before: str | None = None,
         limit: int | None = None,
-        include: Sequence[str] | str | None = None,
+        include: Sequence[OddsIncludeFlag] | OddsIncludeFlag | None = None,
     ) -> OddsPage:
         """List current odds. Requires event, entrant, meeting, or venue.
 
@@ -70,19 +71,25 @@ class OddsResource:
         entrant: Sequence[str] | str | None = None,
         meeting: Sequence[str] | str | None = None,
         venue: Sequence[str] | str | None = None,
-        key: Sequence[str] | str | None = None,
+        key: Sequence[RequestMarket] | RequestMarket | None = None,
         source: Sequence[str] | str | None = None,
-        source_kind: Sequence[str] | str | None = None,
+        source_kind: Sequence[RequestSourceKind] | RequestSourceKind | None = None,
         max_age: int | None = None,
-        depth: str | None = None,
+        depth: OddsDepth | None = None,
         limit: int | None = None,
-        include: Sequence[str] | str | None = None,
+        include: Sequence[OddsIncludeFlag] | OddsIncludeFlag | None = None,
     ) -> Iterator[Odds]:
         """Walk every page of matching odds rows.
 
         The cursor goes back to `/v2/odds` and nowhere else — a cursor
         is only valid on the collection that issued it.
         """
+        if not event and not entrant and not meeting and not venue:
+            raise FilterRequiredError(
+                "odds",
+                "event, entrant, meeting, or venue",
+                "client.odds.list(event=event_id)",
+            )
 
         def fetch(after: str | None) -> OddsPage:
             return self.list(
@@ -103,9 +110,15 @@ class OddsResource:
         return walk(fetch)
 
     def retrieve(
-        self, id: str, *, include: Sequence[str] | str | None = None, depth: str | None = None
+        self,
+        id: str,
+        *,
+        include: Sequence[OddsIncludeFlag] | OddsIncludeFlag | None = None,
+        depth: OddsDepth | None = None,
     ) -> Odds:
-        return self._client._get("/v2/odds/" + id, list_query(include=include, depth=depth), Odds)
+        return self._client._get(
+            "/v2/odds/" + path_segment(id), list_query(include=include, depth=depth), Odds
+        )
 
 
 class AsyncOddsResource:
@@ -119,15 +132,15 @@ class AsyncOddsResource:
         entrant: Sequence[str] | str | None = None,
         meeting: Sequence[str] | str | None = None,
         venue: Sequence[str] | str | None = None,
-        key: Sequence[str] | str | None = None,
+        key: Sequence[RequestMarket] | RequestMarket | None = None,
         source: Sequence[str] | str | None = None,
-        source_kind: Sequence[str] | str | None = None,
+        source_kind: Sequence[RequestSourceKind] | RequestSourceKind | None = None,
         max_age: int | None = None,
-        depth: str | None = None,
+        depth: OddsDepth | None = None,
         after: str | None = None,
         before: str | None = None,
         limit: int | None = None,
-        include: Sequence[str] | str | None = None,
+        include: Sequence[OddsIncludeFlag] | OddsIncludeFlag | None = None,
     ) -> OddsPage:
         if not event and not entrant and not meeting and not venue:
             raise FilterRequiredError(
@@ -155,26 +168,32 @@ class AsyncOddsResource:
             OddsPage,
         )
 
-    async def iter(
+    def iter(
         self,
         *,
         event: Sequence[str] | str | None = None,
         entrant: Sequence[str] | str | None = None,
         meeting: Sequence[str] | str | None = None,
         venue: Sequence[str] | str | None = None,
-        key: Sequence[str] | str | None = None,
+        key: Sequence[RequestMarket] | RequestMarket | None = None,
         source: Sequence[str] | str | None = None,
-        source_kind: Sequence[str] | str | None = None,
+        source_kind: Sequence[RequestSourceKind] | RequestSourceKind | None = None,
         max_age: int | None = None,
-        depth: str | None = None,
+        depth: OddsDepth | None = None,
         limit: int | None = None,
-        include: Sequence[str] | str | None = None,
+        include: Sequence[OddsIncludeFlag] | OddsIncludeFlag | None = None,
     ) -> AsyncIterator[Odds]:
         """Walk every page of matching odds rows.
 
         The cursor goes back to `/v2/odds` and nowhere else — a cursor
         is only valid on the collection that issued it.
         """
+        if not event and not entrant and not meeting and not venue:
+            raise FilterRequiredError(
+                "odds",
+                "event, entrant, meeting, or venue",
+                "client.odds.list(event=event_id)",
+            )
 
         async def fetch(after: str | None) -> OddsPage:
             return await self.list(
@@ -192,12 +211,15 @@ class AsyncOddsResource:
                 after=after,
             )
 
-        async for row in awalk(fetch):
-            yield row
+        return awalk(fetch)
 
     async def retrieve(
-        self, id: str, *, include: Sequence[str] | str | None = None, depth: str | None = None
+        self,
+        id: str,
+        *,
+        include: Sequence[OddsIncludeFlag] | OddsIncludeFlag | None = None,
+        depth: OddsDepth | None = None,
     ) -> Odds:
         return await self._client._aget(
-            "/v2/odds/" + id, list_query(include=include, depth=depth), Odds
+            "/v2/odds/" + path_segment(id), list_query(include=include, depth=depth), Odds
         )

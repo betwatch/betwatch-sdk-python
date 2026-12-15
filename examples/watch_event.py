@@ -11,7 +11,6 @@ try:
         print(race.name, race.id, race.start_at)
         with client.watch(race.id) as live:
             card = live.snapshot
-            assert card is not None
             print(f"runners={len(card.entrants)} odds={len(card.odds)}")
             for frame in live:
                 if isinstance(frame, OddsFrame) and frame.data.price is not None:

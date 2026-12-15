@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterator, Sequence
+from datetime import datetime
 from typing import TYPE_CHECKING
 
-from .._base_client import list_query
+from .._base_client import list_query, path_segment
+from ..types.enums import MeetingIncludeFlag, RequestSport
 from ..types.meeting import Meeting, MeetingPage
 from ._pagination import awalk, walk
 
@@ -18,11 +20,11 @@ class Meetings:
     def list(
         self,
         *,
-        sport: Sequence[str] | str | None = None,
+        sport: Sequence[RequestSport] | RequestSport | None = None,
         country: Sequence[str] | str | None = None,
         venue: Sequence[str] | str | None = None,
-        start_from: str | None = None,
-        start_to: str | None = None,
+        start_from: datetime | str | None = None,
+        start_to: datetime | str | None = None,
         after: str | None = None,
         before: str | None = None,
         limit: int | None = None,
@@ -45,11 +47,11 @@ class Meetings:
     def iter(
         self,
         *,
-        sport: Sequence[str] | str | None = None,
+        sport: Sequence[RequestSport] | RequestSport | None = None,
         country: Sequence[str] | str | None = None,
         venue: Sequence[str] | str | None = None,
-        start_from: str | None = None,
-        start_to: str | None = None,
+        start_from: datetime | str | None = None,
+        start_to: datetime | str | None = None,
         limit: int | None = None,
     ) -> Iterator[Meeting]:
         """Walk every page of matching meeting rows.
@@ -71,8 +73,15 @@ class Meetings:
 
         return walk(fetch)
 
-    def retrieve(self, id: str, *, include: Sequence[str] | str | None = None) -> Meeting:
-        return self._client._get("/v2/meetings/" + id, list_query(include=include), Meeting)
+    def retrieve(
+        self,
+        id: str,
+        *,
+        include: Sequence[MeetingIncludeFlag] | MeetingIncludeFlag | None = None,
+    ) -> Meeting:
+        return self._client._get(
+            "/v2/meetings/" + path_segment(id), list_query(include=include), Meeting
+        )
 
 
 class AsyncMeetings:
@@ -82,11 +91,11 @@ class AsyncMeetings:
     async def list(
         self,
         *,
-        sport: Sequence[str] | str | None = None,
+        sport: Sequence[RequestSport] | RequestSport | None = None,
         country: Sequence[str] | str | None = None,
         venue: Sequence[str] | str | None = None,
-        start_from: str | None = None,
-        start_to: str | None = None,
+        start_from: datetime | str | None = None,
+        start_to: datetime | str | None = None,
         after: str | None = None,
         before: str | None = None,
         limit: int | None = None,
@@ -106,14 +115,14 @@ class AsyncMeetings:
             MeetingPage,
         )
 
-    async def iter(
+    def iter(
         self,
         *,
-        sport: Sequence[str] | str | None = None,
+        sport: Sequence[RequestSport] | RequestSport | None = None,
         country: Sequence[str] | str | None = None,
         venue: Sequence[str] | str | None = None,
-        start_from: str | None = None,
-        start_to: str | None = None,
+        start_from: datetime | str | None = None,
+        start_to: datetime | str | None = None,
         limit: int | None = None,
     ) -> AsyncIterator[Meeting]:
         """Walk every page of matching meeting rows.
@@ -133,8 +142,14 @@ class AsyncMeetings:
                 after=after,
             )
 
-        async for row in awalk(fetch):
-            yield row
+        return awalk(fetch)
 
-    async def retrieve(self, id: str, *, include: Sequence[str] | str | None = None) -> Meeting:
-        return await self._client._aget("/v2/meetings/" + id, list_query(include=include), Meeting)
+    async def retrieve(
+        self,
+        id: str,
+        *,
+        include: Sequence[MeetingIncludeFlag] | MeetingIncludeFlag | None = None,
+    ) -> Meeting:
+        return await self._client._aget(
+            "/v2/meetings/" + path_segment(id), list_query(include=include), Meeting
+        )

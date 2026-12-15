@@ -22,7 +22,7 @@ def _timestamp(headers: Any, name: str) -> datetime | None:
     if not raw:
         return None
     try:
-        return datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        return datetime.fromisoformat(raw)
     except (AttributeError, TypeError, ValueError):
         return None
 

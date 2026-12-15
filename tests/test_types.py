@@ -473,3 +473,172 @@ def test_source_region_tells_same_brand_books_apart() -> None:
     )
     page = msgspec.json.decode(raw, type=SourcePage)
     assert [s.region for s in page.items] == ["au", "gb", "us", None]
+
+
+def test_event_snapshot_secondary_index_sort_rekey_and_withdrawn_tombstone() -> None:
+    from betwatch.types.stream import frame_for_event
+
+    def odds_bytes(
+        id: str,
+        price: float | None,
+        *,
+        entrant: str = "ent_1",
+        key: str = "win",
+        state: str = "available",
+    ) -> bytes:
+        return msgspec.json.encode(
+            {
+                "id": id,
+                "eventId": "evt_1",
+                "key": key,
+                "entrantId": entrant,
+                "source": {"id": id, "name": id, "kind": "bookmaker"},
+                "state": state,
+                "price": price,
+            }
+        )
+
+    card = msgspec.json.decode(
+        b'{"stream":{"cursor":"c"},"event":{"id":"evt_1","sport":"thoroughbred","name":"R1",'
+        b'"startAt":"2026-08-14T04:00:00Z","status":"open"},'
+        b'"entrants":[{"id":"ent_1","eventId":"evt_1","competitorId":"c1","name":"A","entryState":"listed"},'
+        b'{"id":"ent_2","eventId":"evt_1","competitorId":"c2","name":"B","entryState":"listed"}],'
+        b'"odds":['
+        + odds_bytes("sb", 3.0)
+        + b","
+        + odds_bytes("tab", 4.5)
+        + b","
+        + odds_bytes("bf", 2.2, entrant="ent_2")
+        + b"]}",
+        type=EventSnapshot,
+    )
+    assert card.best_price("ent_1") == 4.5
+    assert card.lowest_price("ent_1") == 3.0
+    assert card.price("ent_1", "tab") == 4.5
+
+    # In-place sort preserves length; secondary index must still resolve accurately.
+    card.odds.sort(key=lambda q: q.id, reverse=True)
+    assert card.best_price("ent_1") == 4.5
+    assert card.lowest_price("ent_1") == 3.0
+    assert card.price("ent_1", "sb") == 3.0
+    assert card.price("ent_2", "bf") == 2.2
+
+    # Re-keying an odds row moves it between secondary buckets.
+    assert (
+        card.apply(frame_for_event("odds", "c1", odds_bytes("tab", 5.0, entrant="ent_2"))) is True
+    )
+    assert card.best_price("ent_1") == 3.0
+    assert card.best_price("ent_2") == 5.0
+
+    # Withdrawn tombstone removes the row from card.odds and is idempotent on replay.
+    assert (
+        card.apply(frame_for_event("odds", "c2", odds_bytes("sb", None, state="withdrawn"))) is True
+    )
+    assert (
+        card.apply(frame_for_event("odds", "c3", odds_bytes("sb", None, state="withdrawn")))
+        is False
+    )
+    assert card.price("ent_1", "sb") is None
+    assert all(q.id != "sb" for q in card.odds)
+    # Remaining quotes still resolve after swap-remove.
+    assert card.best_price("ent_2") == 5.0
+    assert card.price("ent_2", "bf") == 2.2
+
+
+def test_event_snapshot_apply_stream_event_result_preserves_and_replaces() -> None:
+    from betwatch.types.stream import frame_for_event
+
+    card = msgspec.json.decode(
+        b'{"stream":{"cursor":"c"},"event":{"id":"evt_1","sport":"thoroughbred","name":"R1",'
+        b'"startAt":"2026-08-14T04:00:00Z","status":"interim",'
+        b'"result":{"state":"provisional","completeness":"partial","fieldSize":8,'
+        b'"positionsReported":1,"positions":[{"place":1,"entrantIds":["ent_1"],'
+        b'"entrants":[{"id":"ent_1","number":1,"name":"A","startingPrice":3.2}]}]}}}',
+        type=EventSnapshot,
+    )
+    # Status-only update without `result` preserves the existing result.
+    status_only = msgspec.json.encode({"id": "evt_1", "status": "final"})
+    assert card.apply(frame_for_event("event", "c1", status_only)) is True
+    assert card.event.status == "final"
+    assert card.event.result is not None
+    assert card.event.result.positions[0].entrants[0].name == "A"
+
+    # Live result correction (dead heat + future state) replaces the previous result.
+    corrected = msgspec.json.encode(
+        {
+            "id": "evt_1",
+            "status": "final",
+            "result": {
+                "state": "final",
+                "completeness": "complete",
+                "fieldSize": 8,
+                "positionsReported": 2,
+                "positions": [
+                    {"place": 1, "entrantIds": ["ent_2", "ent_1"]},
+                    {"place": 2, "entrantIds": []},
+                ],
+            },
+        }
+    )
+    assert card.apply(frame_for_event("event", "c2", corrected)) is True
+    assert card.event.result is not None
+    assert card.event.result.state == "final"
+    assert card.event.result.positions[0].entrant_ids == ["ent_2", "ent_1"]
+    assert card.apply(frame_for_event("event", "c3", corrected)) is False
+
+    # Unknown future result state coerces cleanly.
+    future = msgspec.json.encode(
+        {"id": "evt_1", "status": "final", "result": {"state": "protested", "positions": []}}
+    )
+    assert card.apply(frame_for_event("event", "c4", future)) is True
+    assert card.event.result is not None and card.event.result.state == "unknown"
+
+
+def test_event_snapshot_to_records_has_consistent_iso_timestamps() -> None:
+    import json
+
+    card = msgspec.json.decode(
+        b'{"event":{"id":"evt_1","sport":"thoroughbred","name":"R1",'
+        b'"startAt":"2026-08-14T04:00:00Z","status":"open"},'
+        b'"entrants":[{"id":"ent_1","eventId":"evt_1","competitorId":"c","name":"A","entryState":"listed"}],'
+        b'"odds":[{"id":"odd_1","eventId":"evt_1","entrantId":"ent_1","key":"win",'
+        b'"source":{"id":"sportsbet","name":"Sportsbet","kind":"bookmaker"},'
+        b'"state":"available","price":3.5,"observedAt":"2026-08-14T03:55:00Z"}]}',
+        type=EventSnapshot,
+    )
+    records = card.to_records()
+    assert len(records) == 1
+    assert isinstance(records[0]["startAt"], str)
+    assert records[0]["startAt"] == "2026-08-14T04:00:00Z"
+    assert records[0]["observedAt"] == "2026-08-14T03:55:00Z"
+    assert records[0]["eventName"] == "R1"
+    assert records[0]["entrantName"] == "A"
+    assert json.loads(json.dumps(records))[0]["startAt"] == "2026-08-14T04:00:00Z"
+
+
+def test_enum_namespaces_narrow_and_page_slice_types_under_pyright(tmp_path) -> None:
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    snippet = tmp_path / "check_narrowing.py"
+    snippet.write_text(
+        "from typing import Literal\n"
+        "from betwatch import Event, EventPage, ScopeSnapshot, Sport, Sports\n"
+        "def check(s: Sport, page: EventPage, snap: ScopeSnapshot) -> list[Event]:\n"
+        "    if s == Sports.THOROUGHBRED:\n"
+        "        narrow: Literal['thoroughbred'] = s\n"
+        "        _ = narrow\n"
+        "    for ev in snap:\n"
+        "        _ev: Event = ev\n"
+        "        _ = _ev\n"
+        "    return page[:2]\n"
+    )
+    res = subprocess.run(
+        ["uv", "run", "pyright", str(snippet)],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, res.stdout + res.stderr
