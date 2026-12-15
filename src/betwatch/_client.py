@@ -14,6 +14,7 @@ from ._base_client import (
     _MAX_RETRY_AFTER,
     _RETRYABLE_STATUS,
     DEFAULT_MAX_RETRIES,
+    DEFAULT_STREAM_COMPRESSION,
     STREAM_READ_TIMEOUT,
     decode_model,
     default_headers,
@@ -138,6 +139,22 @@ def _raise_stream_status_error(
     raise err
 
 
+class _UseDefaultType:
+    pass
+
+
+_USE_DEFAULT = _UseDefaultType()
+
+
+def _resolve_compress(
+    compress: StreamCompression | None | _UseDefaultType,
+    default: StreamCompression | None,
+) -> StreamCompression | None:
+    if isinstance(compress, _UseDefaultType):
+        return default
+    return compress
+
+
 def _validate_stream_ok_headers(
     response: httpx.Response,
     cursor: str | None,
@@ -150,7 +167,7 @@ def _validate_stream_ok_headers(
         raise StreamDecodeError(None, cursor, f"unexpected Content-Type {content_type!r}")
     encoding = (response.headers.get("content-encoding") or "").strip().lower()
     if encoding and encoding != "identity":
-        allowed = {compress} if compress is not None else {"gzip", "deflate"}
+        allowed = {compress} if compress is not None else {"zstd", "gzip", "deflate"}
         if encoding not in allowed:
             raise StreamDecodeError(None, cursor, f"unexpected Content-Encoding {encoding!r}")
 
@@ -190,7 +207,9 @@ class Stream:
         self._client = client
         self._params = dict(params)
         self._reconnect = reconnect
-        self._compress: StreamCompression | None = validate_compression(compress)
+        self._compress: StreamCompression | None = validate_compression(
+            _resolve_compress(compress, client.stream_compression)
+        )
         self._response: httpx.Response | None = None
         self._attempt = 0
         self._connected_once = False
@@ -436,7 +455,9 @@ class AsyncStream:
         self._client = client
         self._params = dict(params)
         self._reconnect = reconnect
-        self._compress: StreamCompression | None = validate_compression(compress)
+        self._compress: StreamCompression | None = validate_compression(
+            _resolve_compress(compress, client.stream_compression)
+        )
         self._response: httpx.Response | None = None
         self._attempt = 0
         self._connected_once = False
@@ -685,7 +706,7 @@ class Watch:
         source: Sequence[str] | str | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
-        compress: StreamCompression | None = None,
+        compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
         reconnect: bool = True,
         on_resync: Callable[[EventSnapshot], None] | None = None,
     ) -> None:
@@ -694,7 +715,9 @@ class Watch:
         self._source = source
         self._include: Sequence[IncludeFlag] | IncludeFlag | None = include
         self._frames = normalize_frames(frames)
-        self._compress: StreamCompression | None = validate_compression(compress)
+        self._compress: StreamCompression | None = validate_compression(
+            _resolve_compress(compress, client.stream_compression)
+        )
         self._reconnect = reconnect
         self._on_resync = on_resync
         self._snapshot: EventSnapshot | None = None
@@ -806,7 +829,7 @@ class AsyncWatch:
         source: Sequence[str] | str | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
-        compress: StreamCompression | None = None,
+        compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
         reconnect: bool = True,
         on_resync: Callable[[EventSnapshot], None] | None = None,
     ) -> None:
@@ -815,7 +838,9 @@ class AsyncWatch:
         self._source = source
         self._include: Sequence[IncludeFlag] | IncludeFlag | None = include
         self._frames = normalize_frames(frames)
-        self._compress: StreamCompression | None = validate_compression(compress)
+        self._compress: StreamCompression | None = validate_compression(
+            _resolve_compress(compress, client.stream_compression)
+        )
         self._reconnect = reconnect
         self._on_resync = on_resync
         self._snapshot: EventSnapshot | None = None
@@ -988,7 +1013,7 @@ class Betwatch:
         max_retries: int = DEFAULT_MAX_RETRIES,
         transport: httpx.BaseTransport | None = None,
         http_client: httpx.Client | None = None,
-        stream_compression: StreamCompression | None = None,
+        stream_compression: StreamCompression | None = DEFAULT_STREAM_COMPRESSION,
     ) -> None:
         if not isinstance(max_retries, int) or isinstance(max_retries, bool) or max_retries < 0:
             raise ValueError("max_retries must be a non-negative integer")
@@ -1159,7 +1184,7 @@ class Betwatch:
         source: EventSnapshot | ScopeSnapshot | StreamContinuation,
         *,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
-        compress: StreamCompression | None = None,
+        compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
         reconnect: bool = True,
     ) -> Stream:
         """Subscribe after a REST snapshot, from either kind.
@@ -1187,7 +1212,7 @@ class Betwatch:
             self,
             params,
             reconnect=reconnect,
-            compress=compress if compress is not None else self.stream_compression,
+            compress=_resolve_compress(compress, self.stream_compression),
         )
 
     def watch(
@@ -1197,7 +1222,7 @@ class Betwatch:
         source: Sequence[str] | str | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
-        compress: StreamCompression | None = None,
+        compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
         reconnect: bool = True,
         on_resync: Callable[[EventSnapshot], None] | None = None,
     ) -> Watch:
@@ -1208,7 +1233,7 @@ class Betwatch:
             source=source,
             include=include,
             frames=frames,
-            compress=compress if compress is not None else self.stream_compression,
+            compress=_resolve_compress(compress, self.stream_compression),
             reconnect=reconnect,
             on_resync=on_resync,
         )
@@ -1220,7 +1245,7 @@ class Betwatch:
         *,
         snapshot: SnapshotMode = "full",
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
-        compress: StreamCompression | None = None,
+        compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
         reconnect: bool = True,
         progress: ProgressCallback | None = None,
         progress_interval: float = DEFAULT_INTERVAL,
@@ -1243,7 +1268,7 @@ class Betwatch:
             reconnect=reconnect,
             progress=progress,
             progress_interval=progress_interval,
-            compress=compress if compress is not None else self.stream_compression,
+            compress=_resolve_compress(compress, self.stream_compression),
         )
 
 
@@ -1259,7 +1284,7 @@ class AsyncBetwatch:
         max_retries: int = DEFAULT_MAX_RETRIES,
         transport: httpx.AsyncBaseTransport | None = None,
         http_client: httpx.AsyncClient | None = None,
-        stream_compression: StreamCompression | None = None,
+        stream_compression: StreamCompression | None = DEFAULT_STREAM_COMPRESSION,
     ) -> None:
         if not isinstance(max_retries, int) or isinstance(max_retries, bool) or max_retries < 0:
             raise ValueError("max_retries must be a non-negative integer")
@@ -1424,7 +1449,7 @@ class AsyncBetwatch:
         source: EventSnapshot | ScopeSnapshot | StreamContinuation,
         *,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
-        compress: StreamCompression | None = None,
+        compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
         reconnect: bool = True,
     ) -> AsyncStream:
         """Subscribe after a snapshot or server-issued continuation."""
@@ -1445,7 +1470,7 @@ class AsyncBetwatch:
             self,
             params,
             reconnect=reconnect,
-            compress=compress if compress is not None else self.stream_compression,
+            compress=_resolve_compress(compress, self.stream_compression),
         )
 
     def watch(
@@ -1455,7 +1480,7 @@ class AsyncBetwatch:
         source: Sequence[str] | str | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
-        compress: StreamCompression | None = None,
+        compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
         reconnect: bool = True,
         on_resync: Callable[[EventSnapshot], None] | None = None,
     ) -> AsyncWatch:
@@ -1465,7 +1490,7 @@ class AsyncBetwatch:
             source=source,
             include=include,
             frames=frames,
-            compress=compress if compress is not None else self.stream_compression,
+            compress=_resolve_compress(compress, self.stream_compression),
             reconnect=reconnect,
             on_resync=on_resync,
         )
@@ -1477,7 +1502,7 @@ class AsyncBetwatch:
         *,
         snapshot: SnapshotMode = "full",
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
-        compress: StreamCompression | None = None,
+        compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
         reconnect: bool = True,
         progress: ProgressCallback | None = None,
         progress_interval: float = DEFAULT_INTERVAL,
@@ -1492,5 +1517,5 @@ class AsyncBetwatch:
             reconnect=reconnect,
             progress=progress,
             progress_interval=progress_interval,
-            compress=compress if compress is not None else self.stream_compression,
+            compress=_resolve_compress(compress, self.stream_compression),
         )

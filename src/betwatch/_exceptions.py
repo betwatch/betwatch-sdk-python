@@ -306,6 +306,10 @@ class UnsupportedMediaTypeError(APIStatusError):
     """HTTP 406/415. Ask for `application/json`."""
 
 
+class CompressionRequiredError(APIStatusError):
+    """HTTP 406 `compression_required`. Advertise `zstd`, `br`, or `gzip` in `Accept-Encoding`."""
+
+
 class RateLimitError(APIStatusError):
     """HTTP 429 `rate_limited`. The short per-minute window is exhausted.
 
@@ -394,6 +398,7 @@ _CODE_ERRORS: dict[str, type[APIStatusError]] = {
     ErrorCodes.ENTITLEMENT_EMPTY: EntitlementEmptyError,
     ErrorCodes.ACCOUNT_DISABLED: AccountDisabledError,
     ErrorCodes.IP_NOT_ALLOWED: IPNotAllowedError,
+    ErrorCodes.COMPRESSION_REQUIRED: CompressionRequiredError,
     ErrorCodes.CURSOR_EXPIRED: CursorError,
     ErrorCodes.CURSOR_SCOPE_CHANGED: CursorError,
     ErrorCodes.QUOTA_UNAVAILABLE: ServiceUnavailableError,
@@ -433,6 +438,7 @@ _TERMINAL_CODES = frozenset(
         ErrorCodes.NOT_FOUND,
         ErrorCodes.METHOD_NOT_ALLOWED,
         ErrorCodes.UNSUPPORTED_MEDIA_TYPE,
+        ErrorCodes.COMPRESSION_REQUIRED,
         # Not "as-is": these mean re-bootstrap over REST and reconnect, which
         # the stream does rather than repeating the same request.
         ErrorCodes.CURSOR_EXPIRED,

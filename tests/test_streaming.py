@@ -1003,6 +1003,61 @@ def test_stream_gzip_negotiation_incremental_flush_and_decoding_error(
     assert seen_headers == [("gzip", "gzip"), ("gzip", "gzip"), ("gzip", "gzip")]
 
 
+def test_stream_defaults_to_zstd_and_decodes_flushed_frames() -> None:
+    import httpx
+    import zstandard
+
+    from betwatch import Betwatch, EventFrame, RacingScope
+
+    seen: list[tuple[str | None, str | None]] = []
+
+    class FlushedZstdStream(httpx.SyncByteStream):
+        def __iter__(self):
+            comp = zstandard.ZstdCompressor(level=1).compressobj()
+            for payload in (
+                b'id: cur_1\nevent: ready\ndata: {"cursor":"cur_1"}\n\n',
+                b'id: cur_2\nevent: event\ndata: {"id":"evt_1","status":"open"}\n\n',
+            ):
+                yield comp.compress(payload) + comp.flush(zstandard.COMPRESSOBJ_FLUSH_BLOCK)
+            yield comp.flush()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.params.get("compress"), request.headers.get("accept-encoding")))
+        if request.url.params.get("compress") == "zstd":
+            return httpx.Response(
+                200,
+                stream=FlushedZstdStream(),
+                headers={
+                    "content-type": "text/event-stream",
+                    "content-encoding": "zstd",
+                },
+            )
+        return httpx.Response(
+            200,
+            content=b'id: cur_3\nevent: event\ndata: {"id":"evt_1","status":"open"}\n\n',
+            headers={"content-type": "text/event-stream"},
+        )
+
+    with Betwatch(
+        api_key="test_key_0001",
+        base_url="http://localhost:8888",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        assert client.stream_compression == "zstd"
+        with client.stream(RacingScope(event="evt_1"), snapshot="none", reconnect=False) as s1:
+            frames = list(s1)
+        assert isinstance(frames[-1], EventFrame) and frames[-1].cursor == "cur_2"
+
+        # Per-call compress=None explicitly overrides the client's zstd default.
+        with client.stream(
+            RacingScope(event="evt_1"), snapshot="none", compress=None, reconnect=False
+        ) as s2:
+            frames2 = list(s2)
+        assert isinstance(frames2[0], EventFrame) and frames2[0].cursor == "cur_3"
+
+    assert seen == [("zstd", "zstd"), (None, "zstd, gzip")]
+
+
 def test_watch_snapshot_property_409_initial_recovery_and_on_resync(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

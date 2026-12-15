@@ -139,10 +139,14 @@ def decode_model(path: str, content: bytes, model: type[_T]) -> _T:
         raise APIDecodeError(path, exc) from exc
 
 
+DEFAULT_STREAM_COMPRESSION: StreamCompression = "zstd"
+
+
 def default_headers(api_key: str) -> dict[str, str]:
     return {
         "X-API-Key": api_key,
         "Accept": "application/json",
+        "Accept-Encoding": "zstd, gzip",
         "User-Agent": f"betwatch-python/{__version__}",
     }
 

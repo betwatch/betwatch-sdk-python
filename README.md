@@ -30,9 +30,9 @@ pip install --pre betwatch
 `--pre` selects the 2.x beta. Pin the version you tested against, for example
 `betwatch==2.0.0b5`.
 
-Python 3.11+. The only dependencies are `httpx` and `msgspec`.
-`pip install "betwatch[pandas]"` adds pandas for `to_records()` users, and
-`pip install "betwatch[zstd]"` enables `compress="zstd"` on streams.
+Python 3.11+. The only dependencies are `httpx`, `msgspec`, and `zstandard`
+(for `zstd` compression on REST and SSE out of the box).
+`pip install "betwatch[pandas]"` adds pandas for `to_records()` users.
 
 ## Authenticate
 
@@ -220,7 +220,7 @@ with client.follow(card) as live:
 a fresh snapshot by itself if the server ever asks for one. Pass `on_resync=`
 to be notified with the replacement `EventSnapshot` whenever that happens.
 
-### Live results, frame filters, and stream compression (API 2.8)
+### Live results, frame filters, and `zstd` compression (API 2.8–2.9)
 
 Stream `event` frames carry `frame.data.result` (`EventResult`) when placings
 arrive or change; `card.apply(frame)` replaces `card.event.result` when
@@ -235,11 +235,11 @@ with client.stream(scope, frames=("event", "entrant")) as live:
         ...
 ```
 
-To reduce SSE bandwidth on busy streams, opt in to wire compression with
-`compress="gzip"` (built in) or `compress="zstd"` (requires
-`pip install "betwatch[zstd]"`), either per stream or as the client default
-`Betwatch(stream_compression="gzip")`. The server may fall back to an
-uncompressed stream under load; the SDK handles either transparently.
+REST requests advertise `Accept-Encoding: zstd, gzip`, and streams default to
+`compress="zstd"` (`stream_compression="zstd"` on `Betwatch`/`AsyncBetwatch`).
+Override per stream or client with `compress="gzip"` (or `compress=None` when
+debugging against a local server); server identity fallback is handled
+transparently.
 
 ### A whole raceday on one connection
 

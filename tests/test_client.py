@@ -337,6 +337,39 @@ async def test_async_iter_returns_direct_async_iterator() -> None:
         assert rows == []
 
 
+def test_rest_advertises_zstd_gzip_and_maps_compression_required_406() -> None:
+    from betwatch import CompressionRequiredError
+
+    seen_ae: list[str | None] = []
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        seen_ae.append(request.headers.get("accept-encoding"))
+        if calls == 1:
+            return httpx.Response(200, content=b'{"items":[]}')
+        return httpx.Response(
+            406,
+            content=b'{"code":"compression_required","detail":"Send Accept-Encoding"}',
+        )
+
+    with Betwatch(
+        api_key="test_key_0001",
+        base_url="http://localhost:8888",
+        max_retries=2,
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        client.sources.list()
+        with pytest.raises(CompressionRequiredError) as caught:
+            client.sources.list()
+
+    assert seen_ae == ["zstd, gzip", "zstd, gzip"]
+    assert caught.value.status_code == 406
+    assert caught.value.code == "compression_required"
+    assert calls == 2  # 406 compression_required is terminal and not retried
+
+
 @pytest.mark.parametrize("value", [-1, True, 1.5])
 def test_max_retries_rejects_invalid_values(value: object) -> None:
     with pytest.raises(ValueError, match="max_retries"):

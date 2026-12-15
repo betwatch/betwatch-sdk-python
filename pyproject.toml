@@ -24,6 +24,7 @@ classifiers = [
 dependencies = [
     "httpx>=0.28",
     "msgspec>=0.19",
+    "zstandard>=0.23",
 ]
 
 [project.urls]
@@ -34,7 +35,7 @@ Source = "https://github.com/betwatch/betwatch-sdk-python"
 
 [project.optional-dependencies]
 pandas = ["pandas>=2.2"]
-zstd = ["zstandard>=0.23"]
+zstd = []
 
 [dependency-groups]
 dev = [

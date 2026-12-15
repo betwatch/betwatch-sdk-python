@@ -1,3 +1,19 @@
+## Unreleased
+
+### Features
+
+- Default to `zstd` compression across REST (`Accept-Encoding: zstd, gzip`) and SSE (`stream_compression="zstd"`), with `zstandard` as a core dependency, plus `CompressionRequiredError` for HTTP 406 `compression_required` (API 2.9.0)
+- Add `StreamEvent.result` on live `event` frames and `frames=` filtering on `stream()` / `follow()` / `watch()` persisted on `StreamContinuation` (API 2.8.0)
+- Add `transport=` / `http_client=` injection, `Watch.on_resync`, non-`None` `Watch.snapshot`, timezone-aware `datetime` query bounds, and public exports for `Stream`, `AsyncStream`, and `iter_odds`
+
+### Performance
+
+- Eliminate double JSON decode on `200 OK` REST responses (3.1× faster `events.snapshot`), add a self-validating `(entrant_id, key)` index on `EventSnapshot` (24.5× faster price grid, 9.3× faster `best_price`), and batch `to_records()` with consistent ISO `startAt` timestamps
+
+### Bug fixes
+
+- Harden `Stream` / `AsyncStream` / `Watch` / `BootstrapReporter` backoff, `3xx`/non-SSE handling, reconnect status retries, provisional snapshot resync safety, `ChangeTracker` `OddsSetFrame` and signature coverage, `Final` enum narrowing under `pyright`, path ID encoding, and `examples/firehose.py` double-filter suppression
+
 ## [2.0.0b8](https://github.com/betwatch/betwatch-sdk-python/releases/tag/v2.0.0b8) - 2026-12-15
 
 ### Features
