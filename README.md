@@ -28,7 +28,7 @@ pip install --pre betwatch
 ```
 
 `--pre` selects the 2.x beta. Pin the version you tested against, for example
-`betwatch==2.0.0b5`.
+`betwatch==2.0.0b9`.
 
 Python 3.11+. The only dependencies are `httpx`, `msgspec`, and `zstandard`
 (for `zstd` compression on REST and SSE out of the box).
@@ -237,9 +237,11 @@ with client.stream(scope, frames=("event", "entrant")) as live:
 
 REST requests advertise `Accept-Encoding: zstd, gzip`, and streams default to
 `compress="zstd"` (`stream_compression="zstd"` on `Betwatch`/`AsyncBetwatch`).
-Override per stream or client with `compress="gzip"` (or `compress=None` when
-debugging against a local server); server identity fallback is handled
-transparently.
+Override per stream or client with `compress="gzip"`, or pass `compress=None`
+to let the server choose. The API refuses requests that do not accept
+compression with `406` (`CompressionRequiredError`), so keep the
+`Accept-Encoding` header if you put a proxy in between. The server can still
+send an uncompressed stream when it is busy; the SDK reads both.
 
 ### A whole raceday on one connection
 

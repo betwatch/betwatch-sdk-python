@@ -1,6 +1,6 @@
 # Betwatch Python SDK — agent guide
 
-This is the **public `/v2` REST + SSE** client (`2.0.0b3` on branch `beta`).
+This is the **public `/v2` REST + SSE** client (`2.x`, on branch `beta`).
 It is **not** the GraphQL 1.x SDK. There is no `get_races`.
 
 ## Load this first
