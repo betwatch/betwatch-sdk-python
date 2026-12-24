@@ -1411,8 +1411,9 @@ def test_coverage_upsert_preserves_book_and_exchange_symmetrically() -> None:
     }
     card = msgspec.json.decode(msgspec.json.encode(raw), type=EventSnapshot)
 
-    # 1. Live Betfair runner-tick CoverageFrame carries updated exchange.matched with book=None:
-    #    MUST update exchange.matched AND preserve book (8/8, full=True, first_full intact)!
+    # 1. Live Betfair runner-tick CoverageFrame carries updated exchange.matched with
+    #    book=None and rev=None: MUST update exchange.matched AND preserve book (8/8,
+    #    full=True, first_full) AND preserve existing rev fence against stale book frames!
     runner_tick_cov = frame_for_event(
         "coverage",
         "c_bf1",
@@ -1429,7 +1430,6 @@ def test_coverage_upsert_preserves_book_and_exchange_symmetrically() -> None:
                     "currency": "GBP",
                     "matched": 512000.75,
                 },
-                "rev": "0000000000000021.0000000000000002",
             }
         ),
     )
@@ -1441,6 +1441,26 @@ def test_coverage_upsert_preserves_book_and_exchange_symmetrically() -> None:
     assert bf_cov.book is not None
     assert bf_cov.book.active == 8 and bf_cov.book.priced == 8 and bf_cov.book.full is True
     assert bf_cov.book.first_full is not None and bf_cov.book.first_full[0].price == 3.35
+    assert bf_cov.rev == "0000000000000020.00000001"
+
+    # Stale older book frame MUST STILL be fenced out after the rev-less runner tick!
+    stale_book_cov = frame_for_event(
+        "coverage",
+        "c_bf_stale",
+        msgspec.json.encode(
+            {
+                "eventId": "evt_1",
+                "market": "win",
+                "sourceId": "betfair",
+                "status": "open",
+                "book": {"active": 9, "priced": 5, "full": False},
+                "rev": "0000000000000019.00000001",
+            }
+        ),
+    )
+    assert card.apply(stale_book_cov) is False
+    bf_cov = next(c for c in card.coverage if c.source_id == "betfair")
+    assert bf_cov.book is not None and bf_cov.book.active == 8
 
     # 2. Subsequent book-only CoverageFrame omits exchange and firstFull:
     #    MUST update book counts AND preserve both first_full and exchange!

@@ -308,6 +308,10 @@ def _upsert_coverage(owner: Any, row: Coverage) -> bool:
         updates["book"] = msgspec.structs.replace(row.book, first_full=existing.book.first_full)
     if row.exchange is None and existing.exchange is not None:
         updates["exchange"] = existing.exchange
+    if row.rev is None and existing.rev is not None:
+        updates["rev"] = existing.rev
+    if row.updated_at is None and existing.updated_at is not None:
+        updates["updated_at"] = existing.updated_at
     if updates:
         row = msgspec.structs.replace(row, **updates)
     if existing == row:
