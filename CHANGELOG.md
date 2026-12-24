@@ -1,3 +1,10 @@
+## [2026.12.24b1](https://github.com/betwatch/betwatch-sdk-python/releases/tag/v2026.12.24b1) - 2026-12-24
+
+### Features
+
+- Version releases by date ([b9c35cf](https://github.com/betwatch/betwatch-sdk-python/commit/b9c35cf008a6ebd3c861bb6988a006d743cc42f0))
+- Use CalVer without a suffix on the day's first release ([79ef141](https://github.com/betwatch/betwatch-sdk-python/commit/79ef141317d5697df9cf7e3e0ad1776e04346c04))
+
 ## [2.0.0b10](https://github.com/betwatch/betwatch-sdk-python/releases/tag/v2.0.0b10) - 2026-12-24
 
 Targets Public API `2.13.0` (**breaking release**). See the [API 2.13.0 Migration Guide](https://beta.betwatch.com/docs/api/migration-2-13) for complete before/after REST, SSE, MCP, and Python SDK upgrade instructions.
