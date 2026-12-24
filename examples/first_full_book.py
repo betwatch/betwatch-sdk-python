@@ -56,7 +56,7 @@ def day_scope(args: argparse.Namespace) -> RacingScope:
     return RacingScope(
         sport=args.sport,
         source=args.source,
-        key="win",
+        market="win",
         start_from=start,
         start_to=start + timedelta(days=1),
     )
@@ -66,7 +66,7 @@ def snapshot_day(
     client: Betwatch, scope: RacingScope, resync_token: str | None = None
 ) -> tuple[ScopeSnapshot, list[ScopeSnapshot]]:
     """Every page of the day. Each page carries the same `stream` to follow."""
-    first = client.snapshot(scope, resync_token=resync_token)
+    first = client.snapshot(scope, include="firstFull", resync_token=resync_token)
     pages = [first]
     while pages[-1].next:
         pages.append(client.snapshot_page(after=pages[-1].next))

@@ -1,4 +1,4 @@
-"""Typed caller-owned filters for a racing snapshot and its live stream."""
+"""Typed caller-owned filters for a snapshot and its live stream."""
 
 from __future__ import annotations
 
@@ -33,10 +33,13 @@ class RacingScope:
 
     sport: tuple[RequestSport, ...]
     country: tuple[str, ...]
+    competition: tuple[str, ...]
     meeting: tuple[str, ...]
     event: tuple[str, ...]
     venue: tuple[str, ...]
-    key: tuple[RequestMarket, ...]
+    market: tuple[RequestMarket, ...]
+    outcome: tuple[str, ...]
+    market_kind: tuple[str, ...]
     entrant: tuple[str, ...]
     source: tuple[str, ...]
     start_from: str | None
@@ -47,10 +50,13 @@ class RacingScope:
         *,
         sport: RequestSport | Sequence[RequestSport] | None = None,
         country: str | Sequence[str] | None = None,
+        competition: str | Sequence[str] | None = None,
         meeting: str | Sequence[str] | None = None,
         event: str | Sequence[str] | None = None,
         venue: str | Sequence[str] | None = None,
-        key: RequestMarket | Sequence[RequestMarket] | None = None,
+        market: RequestMarket | Sequence[RequestMarket] | None = None,
+        outcome: str | Sequence[str] | None = None,
+        market_kind: str | Sequence[str] | None = None,
         entrant: str | Sequence[str] | None = None,
         source: str | Sequence[str] | None = None,
         start_from: datetime | str | None = None,
@@ -58,10 +64,13 @@ class RacingScope:
     ) -> None:
         object.__setattr__(self, "sport", _many(sport, name="sport"))
         object.__setattr__(self, "country", _many(country, name="country"))
+        object.__setattr__(self, "competition", _many(competition, name="competition"))
         object.__setattr__(self, "meeting", _many(meeting, name="meeting"))
         object.__setattr__(self, "event", _many(event, name="event"))
         object.__setattr__(self, "venue", _many(venue, name="venue"))
-        object.__setattr__(self, "key", _many(key, name="key"))
+        object.__setattr__(self, "market", _many(market, name="market"))
+        object.__setattr__(self, "outcome", _many(outcome, name="outcome"))
+        object.__setattr__(self, "market_kind", _many(market_kind, name="market_kind"))
         object.__setattr__(self, "entrant", _many(entrant, name="entrant"))
         object.__setattr__(self, "source", _many(source, name="source"))
         object.__setattr__(self, "start_from", format_time(start_from, name="start_from"))
@@ -71,10 +80,13 @@ class RacingScope:
         return {
             "sport": self.sport,
             "country": self.country,
+            "competition": self.competition,
             "meeting": self.meeting,
             "event": self.event,
             "venue": self.venue,
-            "key": self.key,
+            "market": self.market,
+            "outcome": self.outcome,
+            "marketKind": self.market_kind,
             "entrant": self.entrant,
             "source": self.source,
             "startFrom": self.start_from,
@@ -87,10 +99,13 @@ class RacingScope:
         *,
         sport: Sequence[str],
         country: Sequence[str],
+        competition: Sequence[str] = (),
         meeting: Sequence[str],
         event: Sequence[str],
         venue: Sequence[str],
-        key: Sequence[str],
+        market: Sequence[str],
+        outcome: Sequence[str] = (),
+        market_kind: Sequence[str] = (),
         entrant: Sequence[str],
         source: Sequence[str],
         start_from: str | None,
@@ -98,12 +113,15 @@ class RacingScope:
     ) -> RacingScope:
         """Replay server values verbatim, including values newer than this SDK."""
         return cls(
-            sport=cast(Sequence[RequestSport], sport),
+            sport=sport,
             country=country,
+            competition=competition,
             meeting=meeting,
             event=event,
             venue=venue,
-            key=cast(Sequence[RequestMarket], key),
+            market=market,
+            outcome=outcome,
+            market_kind=market_kind,
             entrant=entrant,
             source=source,
             start_from=start_from,

@@ -10,6 +10,18 @@ from .page import Page
 from .venue import Venue
 
 
+class CompetitorRef(Model):
+    """Lightweight team or player reference on sports snapshots and summaries."""
+
+    id: str
+    kind: CompetitorKind
+    name: str
+    short_name: str | None = None
+    team_id: str | None = None
+    number: str | None = None
+    position: str | None = None
+
+
 class Competitor(Model):
     id: str
     sport: Sport
@@ -29,7 +41,7 @@ class CompetitorRun(Model):
 
     event_id: str
     entrant_id: str
-    start_at: datetime
+    scheduled_start_at: datetime
     race_number: int
     number: int
     actual_start_at: datetime | None = None

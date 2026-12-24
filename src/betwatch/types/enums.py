@@ -9,15 +9,28 @@ from __future__ import annotations
 
 from typing import Final, Literal, TypeAlias
 
-RequestSport: TypeAlias = Literal["thoroughbred", "greyhound", "harness"]
-Sport: TypeAlias = Literal["thoroughbred", "greyhound", "harness", "unknown"]
+# Open across racing disciplines (`thoroughbred`, `greyhound`, `harness`) and
+# sports (`soccer`, `basketball`, etc.).
+RequestSport: TypeAlias = str
+Sport: TypeAlias = str
 
 
 class Sports:
     THOROUGHBRED: Final = "thoroughbred"
     GREYHOUND: Final = "greyhound"
     HARNESS: Final = "harness"
+    SOCCER: Final = "soccer"
+    BASKETBALL: Final = "basketball"
     UNKNOWN: Final = "unknown"
+
+
+RACING_SPORTS: frozenset[str] = frozenset(
+    {
+        Sports.THOROUGHBRED,
+        Sports.GREYHOUND,
+        Sports.HARNESS,
+    }
+)
 
 
 RequestEventStatus: TypeAlias = Literal[
@@ -117,16 +130,52 @@ class SourceKinds:
     UNKNOWN: Final = "unknown"
 
 
-CompetitorKind: TypeAlias = Literal["animal", "unknown"]
+PriceKind: TypeAlias = Literal["fixed", "tote", "exchange", "unknown"]
+
+
+class PriceKinds:
+    FIXED: Final = "fixed"
+    TOTE: Final = "tote"
+    EXCHANGE: Final = "exchange"
+    UNKNOWN: Final = "unknown"
+
+
+ConfirmationState: TypeAlias = Literal["confirmed", "unconfirmed", "unknown"]
+
+
+class ConfirmationStates:
+    CONFIRMED: Final = "confirmed"
+    UNCONFIRMED: Final = "unconfirmed"
+    UNKNOWN: Final = "unknown"
+
+
+CompetitorKind: TypeAlias = Literal["animal", "team", "person", "unknown"]
 
 
 class CompetitorKinds:
     ANIMAL: Final = "animal"
+    TEAM: Final = "team"
+    PERSON: Final = "person"
     UNKNOWN: Final = "unknown"
 
 
-RequestMarket: TypeAlias = Literal["win", "place"]
-MarketKey: TypeAlias = Literal["win", "place", "unknown"]
+ParticipantModel: TypeAlias = Literal["teams", "head_to_head", "field", "unknown"]
+
+
+class ParticipantModels:
+    TEAMS: Final = "teams"
+    HEAD_TO_HEAD: Final = "head_to_head"
+    FIELD: Final = "field"
+    UNKNOWN: Final = "unknown"
+
+
+MarketSubjectKind: TypeAlias = Literal["team", "player", "unknown"]
+MarketSubjectSide: TypeAlias = Literal["home", "away", "unknown"]
+
+
+# Racing markets are "win" / "place"; sports markets use canonical MarketSpec keys.
+RequestMarket: TypeAlias = str
+MarketKey: TypeAlias = str
 
 
 class MarketKeys:
@@ -231,20 +280,28 @@ class DividendPools:
     UNKNOWN: Final = "unknown"
 
 
-IncludeFlag: TypeAlias = Literal["coverage", "history", "racing"]
-EventIncludeFlag: TypeAlias = Literal["coverage", "racing"]
-EntrantIncludeFlag: TypeAlias = Literal["racing"]
+IncludeFlag: TypeAlias = Literal["coverage", "enrichment", "history", "firstFull"]
+EventIncludeFlag: TypeAlias = Literal["coverage", "enrichment", "firstFull"]
+SummaryIncludeFlag: TypeAlias = Literal["coverage", "enrichment", "firstFull"]
+EntrantIncludeFlag: TypeAlias = Literal["enrichment"]
 MeetingIncludeFlag: TypeAlias = Literal["events"]
-OddsIncludeFlag: TypeAlias = Literal["history"]
-SnapshotView: TypeAlias = Literal["full", "summary"]
+OddsIncludeFlag: TypeAlias = Literal["history", "settled", "coverage", "firstFull"]
+SourceIncludeFlag: TypeAlias = Literal["firstFull"]
 OddsDepth: TypeAlias = Literal["full", "top"]
 
 
 class IncludeFlags:
     COVERAGE: Final = "coverage"
+    ENRICHMENT: Final = "enrichment"
+    FIRST_FULL: Final = "firstFull"
     HISTORY: Final = "history"
-    RACING: Final = "racing"
+    SETTLED: Final = "settled"
     EVENTS: Final = "events"
+
+
+class OddsDepths:
+    FULL: Final = "full"
+    TOP: Final = "top"
 
 
 SnapshotMode: TypeAlias = Literal["full", "none"]
@@ -255,11 +312,12 @@ class SnapshotModes:
     NONE: Final = "none"
 
 
-StreamFrameKind: TypeAlias = Literal["event", "entrant", "odds", "coverage"]
+StreamFrameKind: TypeAlias = Literal["event", "market", "entrant", "odds", "coverage"]
 
 
 class StreamFrameKinds:
     EVENT: Final = "event"
+    MARKET: Final = "market"
     ENTRANT: Final = "entrant"
     ODDS: Final = "odds"
     COVERAGE: Final = "coverage"

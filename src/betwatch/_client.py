@@ -15,6 +15,7 @@ from ._base_client import (
     _RETRYABLE_STATUS,
     DEFAULT_MAX_RETRIES,
     DEFAULT_STREAM_COMPRESSION,
+    DEFAULT_STREAM_DEPTH,
     STREAM_READ_TIMEOUT,
     decode_model,
     default_headers,
@@ -64,6 +65,9 @@ from .types.enums import (
     ErrorCodes,
     EventIncludeFlag,
     IncludeFlag,
+    OddsDepth,
+    RequestDividendPool,
+    RequestMarket,
     SnapshotMode,
     StreamCompression,
     StreamFrameKind,
@@ -704,6 +708,11 @@ class Watch:
         event_id: str,
         *,
         source: Sequence[str] | str | None = None,
+        market: Sequence[RequestMarket] | RequestMarket | None = None,
+        outcome: Sequence[str] | str | None = None,
+        market_kind: Sequence[str] | str | None = None,
+        depth: OddsDepth = DEFAULT_STREAM_DEPTH,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
         compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
@@ -713,6 +722,11 @@ class Watch:
         self._client = client
         self._event_id = event_id
         self._source = source
+        self._market = market
+        self._outcome = outcome
+        self._market_kind = market_kind
+        self._depth: OddsDepth = depth
+        self._pool: Sequence[RequestDividendPool] | RequestDividendPool | None = pool
         self._include: Sequence[IncludeFlag] | IncludeFlag | None = include
         self._frames = normalize_frames(frames)
         self._compress: StreamCompression | None = validate_compression(
@@ -753,11 +767,17 @@ class Watch:
             snap = self._client.events.snapshot(
                 self._event_id,
                 source=self._source,
+                market=self._market,
+                outcome=self._outcome,
+                market_kind=self._market_kind,
+                depth=self._depth,
+                pool=self._pool,
                 include=self._include,
                 resync_token=token,
             )
             stream = self._client.follow(
                 snap,
+                depth=self._depth,
                 frames=self._frames or None,
                 compress=self._compress,
                 reconnect=self._reconnect,
@@ -775,7 +795,7 @@ class Watch:
                 continue
             self._snapshot = snap
             self._stream = stream
-            self._start_cursor = snap.stream.cursor if snap.stream is not None else None
+            self._start_cursor = snap.stream.cursor
             return
 
     def close(self) -> None:
@@ -827,6 +847,11 @@ class AsyncWatch:
         event_id: str,
         *,
         source: Sequence[str] | str | None = None,
+        market: Sequence[RequestMarket] | RequestMarket | None = None,
+        outcome: Sequence[str] | str | None = None,
+        market_kind: Sequence[str] | str | None = None,
+        depth: OddsDepth = DEFAULT_STREAM_DEPTH,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
         compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
@@ -836,6 +861,11 @@ class AsyncWatch:
         self._client = client
         self._event_id = event_id
         self._source = source
+        self._market = market
+        self._outcome = outcome
+        self._market_kind = market_kind
+        self._depth: OddsDepth = depth
+        self._pool: Sequence[RequestDividendPool] | RequestDividendPool | None = pool
         self._include: Sequence[IncludeFlag] | IncludeFlag | None = include
         self._frames = normalize_frames(frames)
         self._compress: StreamCompression | None = validate_compression(
@@ -876,11 +906,17 @@ class AsyncWatch:
             snap = await self._client.events.snapshot(
                 self._event_id,
                 source=self._source,
+                market=self._market,
+                outcome=self._outcome,
+                market_kind=self._market_kind,
+                depth=self._depth,
+                pool=self._pool,
                 include=self._include,
                 resync_token=token,
             )
             stream = self._client.follow(
                 snap,
+                depth=self._depth,
                 frames=self._frames or None,
                 compress=self._compress,
                 reconnect=self._reconnect,
@@ -898,7 +934,7 @@ class AsyncWatch:
                 continue
             self._snapshot = snap
             self._stream = stream
-            self._start_cursor = snap.stream.cursor if snap.stream is not None else None
+            self._start_cursor = snap.stream.cursor
             return
 
     async def close(self) -> None:
@@ -944,10 +980,13 @@ def _continuation_scope(stream: StreamContinuation) -> RacingScope:
     return RacingScope._from_continuation(
         sport=stream.sport,
         country=stream.country,
+        competition=stream.competition,
         meeting=stream.meeting,
         event=stream.event,
         venue=stream.venue,
-        key=stream.key,
+        market=stream.market,
+        outcome=stream.outcome,
+        market_kind=stream.market_kind,
         entrant=stream.entrant,
         source=stream.source,
         start_from=stream.start_from,
@@ -961,26 +1000,45 @@ def _stream_continuation(params: Mapping[str, Any], cursor: str) -> StreamContin
         return list(value) if not isinstance(value, str) else [value]
 
     frames = values("frames")
+    depth: OddsDepth | None = params.get("depth")
     continuation = StreamContinuation(
         cursor=cursor,
         event=values("event"),
         source=values("source"),
         sport=values("sport"),
         country=values("country"),
+        competition=values("competition"),
         meeting=values("meeting"),
         venue=values("venue"),
-        key=values("key"),
+        market=values("market"),
+        outcome=values("outcome"),
+        market_kind=values("marketKind"),
         entrant=values("entrant"),
         start_from=params.get("startFrom"),
         start_to=params.get("startTo"),
+        depth=depth,
         frames=frames,
     )
     # The same request the server's `stream.url` names: scope, snapshot=none
-    # and cursor, keys sorted (plus SDK frame selection when narrowed).
+    # and cursor, keys sorted (plus depth / SDK frame selection when set).
     query = {
         name: values(name)
-        for name in ("sport", "country", "meeting", "venue", "key", "entrant", "event", "source")
+        for name in (
+            "sport",
+            "country",
+            "competition",
+            "meeting",
+            "venue",
+            "market",
+            "outcome",
+            "marketKind",
+            "entrant",
+            "event",
+            "source",
+        )
     }
+    if depth:
+        query["depth"] = [depth]
     if frames:
         query["frames"] = frames
     for name in ("startFrom", "startTo"):
@@ -1106,12 +1164,14 @@ class Betwatch:
         /,
         *,
         limit: int | None = None,
+        depth: OddsDepth | None = None,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[EventIncludeFlag] | EventIncludeFlag | None = None,
         resync_token: str | None = None,
     ) -> ScopeSnapshot:
-        """Current state for a page of races, plus the handoff to follow them.
+        """Current state for a page of events, plus the handoff to follow them.
 
-        The way to start anything broader than one race:
+        The way to start anything broader than one event:
 
         ```python
         scope = RacingScope(sport="thoroughbred", country="au")
@@ -1122,41 +1182,28 @@ class Betwatch:
 
         Every page returns the same `stream.cursor`, captured before the first
         page was read, so paging to the end and then following cannot miss a
-        change to a race read earlier — follow from any page. Page with
+        change to an event read earlier — follow from any page. Page with
         `client.snapshot_page(after=snap.next)`.
-
-        That property is worth using rather than just knowing: hydration costs
-        roughly half a second per race, so a small first page attaches far
-        sooner and the rest can be read while already live.
-
-        ```python
-        page = client.snapshot(scope, limit=10)
-        with client.follow(page) as live:      # attached in ~5s, not ~50s
-            rest = page
-            while rest.next:                   # fill in the card as it streams
-                rest = client.snapshot_page(after=rest.next)
-        ```
-
-        Nothing is missed in the meantime: the cursor predates every page, so
-        changes to races still being read replay once you are attached.
-
-        `include="history"` is refused here: fluctuations stay event-scoped, so
-        ask `/v2/odds` for them.
         """
         return self._get(
             "/v2/events/snapshot",
             list_query(
                 sport=scope.sport,
                 country=scope.country,
+                competition=scope.competition,
                 meeting=scope.meeting,
                 event=scope.event,
                 venue=scope.venue,
-                key=scope.key,
+                market=scope.market,
+                outcome=scope.outcome,
+                market_kind=scope.market_kind,
                 entrant=scope.entrant,
                 source=scope.source,
                 start_from=scope.start_from,
                 start_to=scope.start_to,
                 limit=limit,
+                depth=depth,
+                pool=pool,
                 include=include,
             )
             | {"resyncToken": resync_token},
@@ -1183,6 +1230,7 @@ class Betwatch:
         self,
         source: EventSnapshot | ScopeSnapshot | StreamContinuation,
         *,
+        depth: OddsDepth | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
         compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
         reconnect: bool = True,
@@ -1192,18 +1240,18 @@ class Betwatch:
         The server-issued continuation carries the cursor and filters, so the
         scope cannot drift between the read and subscription. Persist
         ``stream.continuation`` and pass it here to resume after a restart.
-        Pass ``frames=("event", "entrant")`` to receive results and scratchings
-        without odds traffic.
+        Defaults to ``depth="top"`` (or ``continuation.depth`` when set); pass
+        ``depth="full"`` for complete exchange ladders.
         """
         continuation = source if isinstance(source, StreamContinuation) else source.stream
-        if continuation is None:
-            raise ValueError(
-                "This snapshot has no stream handoff; request a full, unfiltered snapshot."
-            )
         effective_frames = _resolve_follow_frames(continuation, frames)
+        effective_depth: OddsDepth = (
+            depth if depth is not None else (continuation.depth or DEFAULT_STREAM_DEPTH)
+        )
         params: dict[str, Any] = {
             "cursor": continuation.cursor,
             "snapshot": "none",
+            "depth": effective_depth,
             **_continuation_scope(continuation)._stream_filters(),
         }
         if effective_frames:
@@ -1220,6 +1268,11 @@ class Betwatch:
         event_id: str,
         *,
         source: Sequence[str] | str | None = None,
+        market: Sequence[RequestMarket] | RequestMarket | None = None,
+        outcome: Sequence[str] | str | None = None,
+        market_kind: Sequence[str] | str | None = None,
+        depth: OddsDepth = DEFAULT_STREAM_DEPTH,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
         compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
@@ -1231,6 +1284,11 @@ class Betwatch:
             self,
             event_id,
             source=source,
+            market=market,
+            outcome=outcome,
+            market_kind=market_kind,
+            depth=depth,
+            pool=pool,
             include=include,
             frames=frames,
             compress=_resolve_compress(compress, self.stream_compression),
@@ -1244,6 +1302,7 @@ class Betwatch:
         /,
         *,
         snapshot: SnapshotMode = "full",
+        depth: OddsDepth = DEFAULT_STREAM_DEPTH,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
         compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
         reconnect: bool = True,
@@ -1252,14 +1311,15 @@ class Betwatch:
     ) -> Stream:
         """Open `/v2/stream`. Prefer `watch()` or `follow(snapshot)`.
 
-        `progress=print_progress` reports the bootstrap while `snapshot=full`
-        is being delivered — a broad scope sends nothing for tens of seconds
-        before the first frame, and looks hung without it. Note that a
-        `snapshot="full"` stream excludes already-settled races; read REST for
-        historical results.
+        Defaults to `depth="top"` for compact Betfair ticks; pass `depth="full"`
+        when complete exchange ladders are needed.
         """
         effective_frames = normalize_frames(frames)
-        params: dict[str, Any] = {"snapshot": snapshot, **scope._stream_filters()}
+        params: dict[str, Any] = {
+            "snapshot": snapshot,
+            "depth": depth,
+            **scope._stream_filters(),
+        }
         if effective_frames:
             params["frames"] = effective_frames
         return Stream(
@@ -1377,57 +1437,31 @@ class AsyncBetwatch:
         /,
         *,
         limit: int | None = None,
+        depth: OddsDepth | None = None,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[EventIncludeFlag] | EventIncludeFlag | None = None,
         resync_token: str | None = None,
     ) -> ScopeSnapshot:
-        """Current state for a page of races, plus the handoff to follow them.
-
-        The way to start anything broader than one race:
-
-        ```python
-        scope = RacingScope(sport="thoroughbred", country="au")
-        snap = await client.snapshot(scope)
-        async with client.follow(snap) as live:
-            ...
-        ```
-
-        Every page returns the same `stream.cursor`, captured before the first
-        page was read, so paging to the end and then following cannot miss a
-        change to a race read earlier — follow from any page. Page with
-        `await client.snapshot_page(after=snap.next)`.
-
-        That property is worth using rather than just knowing: hydration costs
-        roughly half a second per race, so a small first page attaches far
-        sooner and the rest can be read while already live.
-
-        ```python
-        page = await client.snapshot(scope, limit=10)
-        async with client.follow(page) as live:  # attached in ~5s, not ~50s
-            rest = page
-            while rest.next:                     # fill in the card as it streams
-                rest = await client.snapshot_page(after=rest.next)
-        ```
-
-        Nothing is missed in the meantime: the cursor predates every page, so
-        changes to races still being read replay once you are attached.
-
-        `include="history"` is refused here: fluctuations stay event-scoped, so
-        ask `/v2/odds` for them.
-        """
+        """Current state for a page of events, plus the handoff to follow them."""
         return await self._aget(
             "/v2/events/snapshot",
             list_query(
                 sport=scope.sport,
                 country=scope.country,
+                competition=scope.competition,
                 meeting=scope.meeting,
                 event=scope.event,
                 venue=scope.venue,
-                key=scope.key,
+                market=scope.market,
+                outcome=scope.outcome,
+                market_kind=scope.market_kind,
                 entrant=scope.entrant,
                 source=scope.source,
                 start_from=scope.start_from,
                 start_to=scope.start_to,
                 limit=limit,
+                depth=depth,
+                pool=pool,
                 include=include,
             )
             | {"resyncToken": resync_token},
@@ -1448,20 +1482,21 @@ class AsyncBetwatch:
         self,
         source: EventSnapshot | ScopeSnapshot | StreamContinuation,
         *,
+        depth: OddsDepth | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
         compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
         reconnect: bool = True,
     ) -> AsyncStream:
         """Subscribe after a snapshot or server-issued continuation."""
         continuation = source if isinstance(source, StreamContinuation) else source.stream
-        if continuation is None:
-            raise ValueError(
-                "This snapshot has no stream handoff; request a full, unfiltered snapshot."
-            )
         effective_frames = _resolve_follow_frames(continuation, frames)
+        effective_depth: OddsDepth = (
+            depth if depth is not None else (continuation.depth or DEFAULT_STREAM_DEPTH)
+        )
         params: dict[str, Any] = {
             "cursor": continuation.cursor,
             "snapshot": "none",
+            "depth": effective_depth,
             **_continuation_scope(continuation)._stream_filters(),
         }
         if effective_frames:
@@ -1478,6 +1513,11 @@ class AsyncBetwatch:
         event_id: str,
         *,
         source: Sequence[str] | str | None = None,
+        market: Sequence[RequestMarket] | RequestMarket | None = None,
+        outcome: Sequence[str] | str | None = None,
+        market_kind: Sequence[str] | str | None = None,
+        depth: OddsDepth = DEFAULT_STREAM_DEPTH,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
         compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
@@ -1488,6 +1528,11 @@ class AsyncBetwatch:
             self,
             event_id,
             source=source,
+            market=market,
+            outcome=outcome,
+            market_kind=market_kind,
+            depth=depth,
+            pool=pool,
             include=include,
             frames=frames,
             compress=_resolve_compress(compress, self.stream_compression),
@@ -1501,6 +1546,7 @@ class AsyncBetwatch:
         /,
         *,
         snapshot: SnapshotMode = "full",
+        depth: OddsDepth = DEFAULT_STREAM_DEPTH,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
         compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
         reconnect: bool = True,
@@ -1508,7 +1554,11 @@ class AsyncBetwatch:
         progress_interval: float = DEFAULT_INTERVAL,
     ) -> AsyncStream:
         effective_frames = normalize_frames(frames)
-        params: dict[str, Any] = {"snapshot": snapshot, **scope._stream_filters()}
+        params: dict[str, Any] = {
+            "snapshot": snapshot,
+            "depth": depth,
+            **scope._stream_filters(),
+        }
         if effective_frames:
             params["frames"] = effective_frames
         return AsyncStream(

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, TypeAlias
 
 import msgspec
 
@@ -57,6 +57,9 @@ def format_time(value: datetime | str | None, *, name: str) -> str | None:
     return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
+PriceLevel: TypeAlias = tuple[float, float]
+
+
 class Money(Model):
     amount_cents: int
     currency: str
@@ -75,8 +78,3 @@ class Parent(Model):
 class Pool(Model):
     country: str
     jurisdiction: str
-
-
-class PriceLevel(Model):
-    price: float
-    size: float | None = None

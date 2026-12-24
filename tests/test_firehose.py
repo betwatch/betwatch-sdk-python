@@ -45,7 +45,7 @@ def test_first_full_book_example_scopes_one_sportsbet_win_day() -> None:
     spec.loader.exec_module(module)
 
     scope = module.day_scope(module.parse_args(["--date", "2026-10-30"]))
-    assert (scope.sport, scope.source, scope.key) == (("greyhound",), ("sportsbet",), ("win",))
+    assert (scope.sport, scope.source, scope.market) == (("greyhound",), ("sportsbet",), ("win",))
     assert (scope.start_from, scope.start_to) == ("2026-10-29T13:00:00Z", "2026-10-30T13:00:00Z")
     source = path.read_text()
     assert "first_full" in source and "ResyncRequired" in source
@@ -65,12 +65,12 @@ def test_firehose_prints_ordinary_odds_frame_without_verbose(monkeypatch, tmp_pa
     )
     stream_body = (
         b'id: cur_0\nevent: ready\ndata: {"cursor":"cur_0"}\n\n'
-        b'id: cur_1\nevent: odds\ndata: {"id":"odd_1","eventId":"evt_1","entrantId":"ent_1",'
-        b'"key":"win","source":{"id":"sportsbet","name":"Sportsbet","kind":"bookmaker"},'
-        b'"state":"available","price":3.5}\n\n'
-        b'id: cur_2\nevent: odds\ndata: {"id":"odd_1","eventId":"evt_1","entrantId":"ent_1",'
-        b'"key":"win","source":{"id":"sportsbet","name":"Sportsbet","kind":"bookmaker"},'
-        b'"state":"available","price":3.5}\n\n'
+        b'id: cur_1\nevent: odds\ndata: {"eventId":"evt_1","entrantId":"ent_1",'
+        b'"market":"win","sourceId":"sportsbet","kind":"fixed",'
+        b'"state":"available","confirmation":"confirmed","price":3.5}\n\n'
+        b'id: cur_2\nevent: odds\ndata: {"eventId":"evt_1","entrantId":"ent_1",'
+        b'"market":"win","sourceId":"sportsbet","kind":"fixed",'
+        b'"state":"available","confirmation":"confirmed","price":3.5}\n\n'
     )
     calls = 0
 

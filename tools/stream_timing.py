@@ -71,7 +71,7 @@ def _measure(args: argparse.Namespace) -> dict[str, Any]:
         snap = client.snapshot(scope, limit=200)
         t_snapshot = monotonic() - started
         try:
-            with client.follow(snap, reconnect=False, progress=report) as live:
+            with client.follow(snap, reconnect=False) as live:
                 for frame in live:
                     now = monotonic() - started
                     if isinstance(frame, ReadyFrame):

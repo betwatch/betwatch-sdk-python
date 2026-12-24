@@ -2,46 +2,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from .common import Model, Money, PriceLevel
-from .enums import ExchangeMarketState, ExchangeOutcomeState, MarketKey, OddsState
+from .common import Model, PriceLevel
+from .enums import ConfirmationState, ExchangeOutcomeState, MarketKey, OddsState, PriceKind
 from .page import Page
-from .source import Source
-
-
-class Exchange(Model):
-    market_state: ExchangeMarketState
-    outcome_state: ExchangeOutcomeState
-    in_play: bool = False
-    back: list[PriceLevel] = []
-    lay: list[PriceLevel] = []
-    last: float | None = None
-    market_id: str | None = None
-    selection_id: int | None = None
-    starting_price: float | None = None
-    near_starting_price: float | None = None
-    far_starting_price: float | None = None
-    matched: Money | None = None
-    market_matched: Money | None = None
-    traded_volume: list[PriceLevel] = []
-    sp_back_stake_taken: list[PriceLevel] = []
-    sp_lay_liability_taken: list[PriceLevel] = []
-    adjustment_factor: float | None = None
-    handicap: float | None = None
-    removal_date: str | None = None
-    bsp_reconciled: bool | None = None
-    market_base_rate: float | None = None
-    discount_allowed: bool | None = None
-    cross_matching: bool | None = None
-    bet_delay: int | None = None
-    market_version: int | None = None
-    market_complete: bool | None = None
-    runners_voidable: bool | None = None
-    number_of_winners: int | None = None
-    number_of_runners: int | None = None
-    number_of_active_runners: int | None = None
-    back_history: list[OddsHistoryItem] = []
-    lay_history: list[OddsHistoryItem] = []
-    last_history: list[OddsHistoryItem] = []
 
 
 class OddsHistoryItem(Model):
@@ -50,33 +13,112 @@ class OddsHistoryItem(Model):
     observed_at: datetime | None = None
 
 
-class Odds(Model):
-    """One source's win or place price on one entrant.
+class ExchangeSP(Model):
+    """Betfair Starting Price projections, reconciled BSP, and SP ladders."""
 
-    For the first full card Betwatch saw, read `Coverage.book.first_full`.
+    actual: float | None = None
+    near: float | None = None
+    far: float | None = None
+    back: list[PriceLevel] = []
+    lay: list[PriceLevel] = []
+
+
+class ExchangeRunner(Model):
+    """Runner/selection-level exchange state.
+
+    Market-level Betfair metadata (including `currency` and market total
+    `matched`) lives once per market on `Coverage.exchange` (`ExchangeMarket`).
+    Ladder entries are `(price, size)` tuples with size in major units of
+    `Coverage.exchange.currency`.
     """
 
-    id: str
-    event_id: str
-    key: MarketKey
-    source: Source
-    state: OddsState
-    places_paid: int | None = None
-    price: float | None = None
-    exchange: Exchange | None = None
-    entrant_id: str | None = None
-    entrant_name: str | None = None
-    entrant_number: int | None = None
-    confirmation: str | None = None
-    checked_at: datetime | None = None
-    best_back: float | None = None
-    best_lay: float | None = None
+    status: ExchangeOutcomeState
+    selection_id: int | None = None
+    back: list[PriceLevel] = []
+    lay: list[PriceLevel] = []
     last: float | None = None
+    matched: float | None = None
+    traded: list[PriceLevel] = []
+    sp: ExchangeSP | None = None
+    adjustment_factor: float | None = None
+    handicap: float | None = None
+    removal_date: str | None = None
+    back_history: list[OddsHistoryItem] = []
+    lay_history: list[OddsHistoryItem] = []
+    last_history: list[OddsHistoryItem] = []
+
+
+class Odds(Model):
+    """One source's quote on one selection in one market.
+
+    Quotes carry no synthetic ID. Every quote is uniquely identified by its
+    natural 4-tuple `(event_id, market, entrant_id or outcome_key, source_id)`
+    available via `.natural_key` (alias `.composite_key`).
+
+    Tradability invariant:
+    - Fixed and tote quotes (`kind in ("fixed", "tote")`) populate `price` ONLY
+      when `state == "available"` and `confirmation == "confirmed"`; non-tradable
+      retained prices live in `last_price`.
+    - Exchange quotes (`kind == "exchange"`) populate `exchange.back` and
+      `exchange.lay` ONLY when `state == "available"` and
+      `confirmation == "confirmed"`. Read `.best_back`, `.best_back_size`,
+      `.best_lay`, `.best_lay_size`, and `.last_traded` for top-of-book access.
+    """
+
+    event_id: str
+    market: MarketKey
+    source_id: str
+    kind: PriceKind
+    state: OddsState
+    entrant_id: str | None = None
+    outcome_key: str | None = None
+    places_paid: int | None = None
+    confirmation: ConfirmationState | None = None
+    price: float | None = None
+    last_price: float | None = None
+    exchange: ExchangeRunner | None = None
     history: list[OddsHistoryItem] | None = None
     first_recorded: OddsHistoryItem | None = None
     last_recorded: OddsHistoryItem | None = None
+    rev: str | None = None
+    checked_at: datetime | None = None
     observed_at: datetime | None = None
     updated_at: datetime | None = None
+
+    @property
+    def selection(self) -> str:
+        """Selection key: `entrant_id` on racing or `outcome_key` on sports."""
+        return self.entrant_id or self.outcome_key or ""
+
+    @property
+    def natural_key(self) -> tuple[str, str, str, str]:
+        """Natural composite quote identity `(event_id, market, selection, source_id)`."""
+        return (self.event_id, self.market, self.selection, self.source_id)
+
+    @property
+    def composite_key(self) -> tuple[str, str, str, str]:
+        """Alias for `natural_key`."""
+        return self.natural_key
+
+    @property
+    def best_back(self) -> float | None:
+        return self.exchange.back[0][0] if self.exchange and self.exchange.back else None
+
+    @property
+    def best_back_size(self) -> float | None:
+        return self.exchange.back[0][1] if self.exchange and self.exchange.back else None
+
+    @property
+    def best_lay(self) -> float | None:
+        return self.exchange.lay[0][0] if self.exchange and self.exchange.lay else None
+
+    @property
+    def best_lay_size(self) -> float | None:
+        return self.exchange.lay[0][1] if self.exchange and self.exchange.lay else None
+
+    @property
+    def last_traded(self) -> float | None:
+        return self.exchange.last if self.exchange else None
 
 
 class OddsPage(Page[Odds]):

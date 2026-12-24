@@ -113,12 +113,15 @@ def _odds(price: float, state: str = "available") -> StreamFrame:
         "cur_1",
         msgspec.json.encode(
             {
-                "id": "odd_1.a",
                 "eventId": "evt_1",
-                "key": "win",
-                "source": {"id": "sportsbet", "name": "Sportsbet", "kind": "bookmaker"},
+                "market": "win",
+                "entrantId": "ent_1",
+                "sourceId": "sportsbet",
+                "kind": "fixed",
                 "state": state,
-                "price": price,
+                "confirmation": "confirmed",
+                "price": price if state == "available" else None,
+                "lastPrice": None if state == "available" else price,
             }
         ),
     )
@@ -146,11 +149,13 @@ def test_sources_are_tracked_separately() -> None:
             "cur_1",
             msgspec.json.encode(
                 {
-                    "id": f"odd_1.{source}",
                     "eventId": "evt_1",
-                    "key": "win",
-                    "source": {"id": source, "name": source, "kind": "bookmaker"},
+                    "market": "win",
+                    "entrantId": "ent_1",
+                    "sourceId": source,
+                    "kind": "fixed",
                     "state": "available",
+                    "confirmation": "confirmed",
                     "price": 3.2,
                 }
             ),
@@ -194,14 +199,16 @@ def test_odds_rows_can_be_filtered_individually() -> None:
             msgspec.json.encode(
                 {
                     "eventId": "evt_1",
-                    "key": "win",
+                    "market": "win",
                     "items": [
                         {
-                            "id": f"odd_1.{i}",
                             "eventId": "evt_1",
-                            "key": "win",
-                            "source": {"id": "sportsbet", "name": "Sportsbet", "kind": "bookmaker"},
+                            "market": "win",
+                            "entrantId": f"ent_{i}",
+                            "sourceId": "sportsbet",
+                            "kind": "fixed",
                             "state": "available",
+                            "confirmation": "confirmed",
                             "price": p,
                         }
                         for i, p in enumerate(prices)
@@ -335,16 +342,17 @@ def test_change_tracker_odds_set_entrant_result_and_confirmation() -> None:
         msgspec.json.encode(
             {
                 "eventId": "evt_1",
-                "key": "win",
+                "market": "win",
                 "items": [
                     {
-                        "id": f"odd_{i}",
                         "eventId": "evt_1",
-                        "key": "win",
-                        "source": {"id": "sportsbet", "name": "Sportsbet", "kind": "bookmaker"},
-                        "state": "available",
+                        "market": "win",
+                        "entrantId": f"ent_{i}",
+                        "sourceId": "sportsbet",
+                        "kind": "fixed",
+                        "state": "unknown",
                         "confirmation": "unconfirmed",
-                        "price": 3.0 + i,
+                        "lastPrice": 3.0 + i,
                     }
                     for i in range(3)
                 ],
@@ -363,10 +371,11 @@ def test_change_tracker_odds_set_entrant_result_and_confirmation() -> None:
         "cur_2",
         msgspec.json.encode(
             {
-                "id": "odd_0",
                 "eventId": "evt_1",
-                "key": "win",
-                "source": {"id": "sportsbet", "name": "Sportsbet", "kind": "bookmaker"},
+                "market": "win",
+                "entrantId": "ent_0",
+                "sourceId": "sportsbet",
+                "kind": "fixed",
                 "state": "available",
                 "confirmation": "confirmed",
                 "price": 3.0,

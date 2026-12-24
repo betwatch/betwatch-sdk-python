@@ -51,15 +51,15 @@ class RaceGrid:
 def quote_price(quote: Odds) -> float | None:
     if quote.price is not None:
         return quote.price
-    if quote.exchange and quote.exchange.back:
-        return quote.exchange.back[0].price
-    return None
+    return quote.best_back
 
 
 def apply_stream_event(event: Event, patch: StreamEvent) -> Event:
     updates: dict[str, object] = {"status": patch.status}
-    if patch.start_at is not None:
-        updates["start_at"] = patch.start_at
+    if patch.scheduled_start_at is not None:
+        updates["scheduled_start_at"] = patch.scheduled_start_at
+    if patch.actual_start_at is not None:
+        updates["actual_start_at"] = patch.actual_start_at
     if patch.updated_at is not None:
         updates["updated_at"] = patch.updated_at
     return replace(event, **updates)
@@ -94,7 +94,7 @@ def priced_quotes(card: EventSnapshot, market: str = "win") -> list[Odds]:
     key = market.lower()
     out: list[Odds] = []
     for quote in card.odds:
-        if quote.key != key:
+        if quote.market != key:
             continue
         if quote_price(quote) is None:
             continue
@@ -103,12 +103,12 @@ def priced_quotes(card: EventSnapshot, market: str = "win") -> list[Odds]:
 
 
 def source_columns(card: EventSnapshot, market: str = "win") -> list[GridColumn]:
-    seen: dict[str, str] = {}
+    seen: set[str] = set()
     for quote in priced_quotes(card, market):
-        seen.setdefault(quote.source.id, quote.source.name)
+        seen.add(quote.source_id)
     columns = [
-        GridColumn(key=source_id, label=source_label(source_id, name), source_id=source_id)
-        for source_id, name in seen.items()
+        GridColumn(key=source_id, label=source_label(source_id), source_id=source_id)
+        for source_id in seen
     ]
     columns.sort(key=lambda column: source_sort_key(column.key))
     return [
@@ -132,7 +132,7 @@ def build_grid(card: EventSnapshot, market: str = "win") -> RaceGrid:
             price = quote_price(quote)
             if price is None:
                 continue
-            by_source[quote.source.id] = price
+            by_source[quote.source_id] = price
         best = max(by_source.values()) if by_source else None
         if by_source:
             priced += 1

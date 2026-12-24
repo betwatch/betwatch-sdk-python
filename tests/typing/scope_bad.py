@@ -1,3 +1,6 @@
-from betwatch import RacingScope
+from betwatch import Betwatch, RacingScope
 
-RacingScope(sport="unknown", key="unknown")
+
+def check(client: Betwatch) -> None:
+    client.events.list(status="unknown")
+    client.stream(RacingScope(market="win"), depth="deep")

@@ -8,7 +8,7 @@ with Betwatch(api_key=api_key) as client:
     races = client.events.list(sport="thoroughbred", country="au", limit=20)
     print(f"Found {len(races)} races")
     for race in races:
-        print(race.name, race.start_at, race.status)
+        print(race.name, race.scheduled_start_at, race.status)
 
     race = races.next_open or (races[0] if races else None)
     if race is None:
@@ -18,4 +18,5 @@ with Betwatch(api_key=api_key) as client:
     for runner in card.entrants:
         print(f"{runner.number}. {runner.name}")
         for quote in card.quotes(runner):
-            print(f"  {quote.source.name}: {quote.price}")
+            price = quote.price if quote.price is not None else quote.best_back
+            print(f"  {quote.source_id}: {price}")

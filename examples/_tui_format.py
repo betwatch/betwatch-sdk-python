@@ -122,7 +122,7 @@ def format_clock(start: datetime) -> str:
 
 
 def race_number(event: Event) -> int:
-    number = event.racing.race_number
+    number = event.racing.race_number if event.racing else 0
     if number:
         return number
     match = _RACE_NUMBER.search(event.name)
@@ -147,9 +147,9 @@ def event_title(event: Event, venues: dict[str, Venue] | None = None) -> str:
 def status_label(event: Event, now: datetime) -> str:
     status = event.status.lower()
     if status == "open":
-        if aware(event.start_at) <= aware(now):
+        if aware(event.scheduled_start_at) <= aware(now):
             return "NOW"
-        return format_ttj(event.start_at, now, only_largest=True)
+        return format_ttj(event.scheduled_start_at, now, only_largest=True)
     labels = {
         "closed": "CLOSED",
         "interim": "INT",
@@ -164,7 +164,7 @@ def status_label(event: Event, now: datetime) -> str:
 def status_style(event: Event, now: datetime) -> str:
     status = event.status.lower()
     if status == "open":
-        remaining = (aware(event.start_at) - aware(now)).total_seconds()
+        remaining = (aware(event.scheduled_start_at) - aware(now)).total_seconds()
         if remaining <= 0:
             return "bold reverse #ff5d5d"
         if remaining <= 120:
@@ -196,13 +196,15 @@ def source_sort_key(source_id: str) -> tuple[int, str]:
 
 
 def sort_events(events: list[Event]) -> list[Event]:
-    return sorted(events, key=lambda event: (aware(event.start_at), race_number(event), event.id))
+    return sorted(
+        events, key=lambda event: (aware(event.scheduled_start_at), race_number(event), event.id)
+    )
 
 
 def next_open(events: list[Event], now: datetime | None = None) -> Event | None:
     clock = aware(now or utcnow())
     for event in sort_events(events):
-        if event.status.lower() == "open" and aware(event.start_at) >= clock:
+        if event.status.lower() == "open" and aware(event.scheduled_start_at) >= clock:
             return event
     for event in sort_events(events):
         if event.is_open:
@@ -215,7 +217,7 @@ def is_stale_finished(
 ) -> bool:
     if event.status.lower() not in _CLOSED:
         return False
-    return aware(now) - aware(event.start_at) > grace
+    return aware(now) - aware(event.scheduled_start_at) > grace
 
 
 def date_bucket(start: datetime, now: datetime) -> str:

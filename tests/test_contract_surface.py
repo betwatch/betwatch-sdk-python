@@ -40,6 +40,7 @@ from betwatch._base_client import should_retry_status
 OPERATIONS = {
     "listEvents": ("events", "list"),
     "getEvent": ("events", "retrieve"),
+    "getEventSummary": ("events", "summary"),
     "getEventSnapshot": ("events", "snapshot"),
     "getSnapshot": ("__client__", "snapshot"),
     "listEntrants": ("entrants", "list"),
@@ -47,7 +48,6 @@ OPERATIONS = {
     "getCompetitor": ("competitors", "retrieve"),
     "getCompetitorForm": ("competitors", "form"),
     "listOdds": ("odds", "list"),
-    "getOdds": ("odds", "retrieve"),
     "listMeetings": ("meetings", "list"),
     "getMeeting": ("meetings", "retrieve"),
     "listVenues": ("venues", "list"),
@@ -118,13 +118,19 @@ def test_rest_collection_filters_use_csv_not_stream_style_repetition() -> None:
     query = list_query(
         sport=["thoroughbred", "greyhound", "harness"],
         country=["au", "nz"],
-        key=["win", "place"],
+        market=["win", "place"],
+        outcome=["home", "away"],
+        market_kind=["moneyline", "total"],
+        competition=["cpn_1"],
     )
 
     assert flatten(query) == [
         ("sport", "thoroughbred,greyhound,harness"),
         ("country", "au,nz"),
-        ("key", "win,place"),
+        ("competition", "cpn_1"),
+        ("market", "win,place"),
+        ("outcome", "home,away"),
+        ("marketKind", "moneyline,total"),
     ]
 
 
@@ -208,11 +214,11 @@ def test_unknown_vocabulary_values_read_as_unknown() -> None:
 
     event = decode_model(
         "/v2/events/evt_1",
-        b'{"id":"evt_1","sport":"camel","name":"R1",'
-        b'"startAt":"2026-08-15T04:00:00Z","status":"photo_finish"}',
+        b'{"id":"evt_1","sport":"soccer","name":"Arsenal vs Chelsea",'
+        b'"scheduledStartAt":"2026-08-15T04:00:00Z","status":"photo_finish"}',
         Event,
     )
-    assert event.sport == "unknown"
+    assert event.sport == "soccer"
     assert event.status == "unknown"
 
 
@@ -223,7 +229,7 @@ def test_known_vocabulary_values_are_untouched() -> None:
     event = decode_model(
         "/v2/events/evt_1",
         b'{"id":"evt_1","sport":"harness","name":"R1",'
-        b'"startAt":"2026-08-15T04:00:00Z","status":"final"}',
+        b'"scheduledStartAt":"2026-08-15T04:00:00Z","status":"final"}',
         Event,
     )
     assert event.sport == "harness"
@@ -246,10 +252,11 @@ def test_stream_frame_with_a_new_vocabulary_value_still_decodes() -> None:
         "cur_2",
         msgspec.json.encode(
             {
-                "id": "odd_7Yz.4mQ",
                 "eventId": "evt_1",
-                "key": "win",
-                "source": {"id": "sportsbet", "name": "Sportsbet", "kind": "spread_betting"},
+                "market": "win",
+                "entrantId": "ent_1",
+                "sourceId": "sportsbet",
+                "kind": "spread_betting",
                 "state": "cashed_out",
                 "price": 3.4,
             }
@@ -257,7 +264,7 @@ def test_stream_frame_with_a_new_vocabulary_value_still_decodes() -> None:
     )
     assert isinstance(frame, OddsFrame)
     assert frame.data.state == "unknown"
-    assert frame.data.source.kind == "unknown"
+    assert frame.data.kind == "unknown"
 
 
 # --- budget headers ------------------------------------------------------

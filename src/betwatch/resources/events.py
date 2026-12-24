@@ -14,10 +14,11 @@ from ..types.enums import (
     RequestMarket,
     RequestSourceKind,
     RequestSport,
-    SnapshotView,
+    SummaryIncludeFlag,
 )
 from ..types.event import Event, EventPage
 from ..types.snapshot import EventSnapshot
+from ..types.summary import EventSummary
 from ._pagination import awalk, walk
 
 if TYPE_CHECKING:
@@ -29,6 +30,7 @@ def _event_list_query(
     sport: Sequence[RequestSport] | RequestSport | None,
     status: Sequence[RequestEventStatus] | RequestEventStatus | None,
     country: Sequence[str] | str | None,
+    competition: Sequence[str] | str | None,
     meeting: Sequence[str] | str | None,
     event: Sequence[str] | str | None,
     venue: Sequence[str] | str | None,
@@ -44,6 +46,7 @@ def _event_list_query(
         sport=sport,
         status=status,
         country=country,
+        competition=competition,
         meeting=meeting,
         event=event,
         venue=venue,
@@ -67,6 +70,7 @@ class Events:
         sport: Sequence[RequestSport] | RequestSport | None = None,
         status: Sequence[RequestEventStatus] | RequestEventStatus | None = None,
         country: Sequence[str] | str | None = None,
+        competition: Sequence[str] | str | None = None,
         meeting: Sequence[str] | str | None = None,
         event: Sequence[str] | str | None = None,
         venue: Sequence[str] | str | None = None,
@@ -78,14 +82,11 @@ class Events:
         include: Sequence[EventIncludeFlag] | EventIncludeFlag | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
     ) -> EventPage:
-        """List events. `include` accepts `coverage` and/or `racing`.
+        """List events. `include` accepts `coverage`, `enrichment`, and/or `firstFull`.
 
         Sends exactly the filters you pass. With no window the API starts five
-        minutes ago, so a bare `limit=5` is the next few races; ask for history
+        minutes ago, so a bare `limit=5` is the next few events; ask for history
         with `start_from`.
-
-        `status` is the public lifecycle word (`open`, `final`, …). There is
-        no default: omitting it returns every status in the window.
 
         Example: `client.events.list(sport="thoroughbred", country="au", status="open")`
         """
@@ -95,6 +96,7 @@ class Events:
                 sport=sport,
                 status=status,
                 country=country,
+                competition=competition,
                 meeting=meeting,
                 event=event,
                 venue=venue,
@@ -115,6 +117,7 @@ class Events:
         sport: Sequence[RequestSport] | RequestSport | None = None,
         status: Sequence[RequestEventStatus] | RequestEventStatus | None = None,
         country: Sequence[str] | str | None = None,
+        competition: Sequence[str] | str | None = None,
         meeting: Sequence[str] | str | None = None,
         event: Sequence[str] | str | None = None,
         venue: Sequence[str] | str | None = None,
@@ -135,6 +138,7 @@ class Events:
                 sport=sport,
                 status=status,
                 country=country,
+                competition=competition,
                 meeting=meeting,
                 event=event,
                 venue=venue,
@@ -165,34 +169,27 @@ class Events:
         id: str,
         *,
         source: Sequence[str] | str | None = None,
-        key: Sequence[RequestMarket] | RequestMarket | None = None,
-        source_kind: Sequence[RequestSourceKind] | RequestSourceKind | None = None,
-        max_age: int | None = None,
-        view: SnapshotView | None = None,
+        market: Sequence[RequestMarket] | RequestMarket | None = None,
+        outcome: Sequence[str] | str | None = None,
+        market_kind: Sequence[str] | str | None = None,
         depth: OddsDepth | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
         resync_token: str | None = None,
     ) -> EventSnapshot:
-        """Read one event's full card or a compact price summary.
+        """Read one event's full card, canonical markets, odds, coverage, and stream handoff.
 
-        Ordinary full cards carry a stream cursor for `client.follow(snapshot)`.
-        Summary, source-kind, age-filtered and top-depth reads have no handoff.
+        Always returns a non-nullable `stream` continuation for `client.follow(snapshot)`.
         `resync_token` waives the charge for a re-snapshot after a merge resync.
-
-        `include="history"` fills each `Odds.history` with that source's
-        fluctuations and doubles what the call costs against your monthly quota,
-        exactly like the equivalent `/v2/odds` read. Ask for it only when needed.
         """
         return self._client._get(
             f"/v2/events/{path_segment(id)}/snapshot",
             {
                 **list_query(
                     source=source,
-                    key=key,
-                    source_kind=source_kind,
-                    max_age=max_age,
-                    view=view,
+                    market=market,
+                    outcome=outcome,
+                    market_kind=market_kind,
                     depth=depth,
                     pool=pool,
                     include=include,
@@ -200,6 +197,40 @@ class Events:
                 "resyncToken": resync_token,
             },
             EventSnapshot,
+        )
+
+    def summary(
+        self,
+        id: str,
+        *,
+        source: Sequence[str] | str | None = None,
+        source_kind: Sequence[RequestSourceKind] | RequestSourceKind | None = None,
+        market: Sequence[RequestMarket] | RequestMarket | None = None,
+        outcome: Sequence[str] | str | None = None,
+        market_kind: Sequence[str] | str | None = None,
+        max_age: int | None = None,
+        include: Sequence[SummaryIncludeFlag] | SummaryIncludeFlag | None = None,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
+    ) -> EventSummary:
+        """Read a compact point-in-time price comparison (`GET /v2/events/{id}/summary`).
+
+        Returns per-runner/per-outcome best price, `best_source_ids` (including ties),
+        median, `source_count`, and check timestamps for confirmed available quotes
+        checked within `max_age` seconds (server default 120; pass `0` to disable).
+        """
+        return self._client._get(
+            f"/v2/events/{path_segment(id)}/summary",
+            list_query(
+                source=source,
+                source_kind=source_kind,
+                market=market,
+                outcome=outcome,
+                market_kind=market_kind,
+                max_age=max_age,
+                include=include,
+                pool=pool,
+            ),
+            EventSummary,
         )
 
 
@@ -213,6 +244,7 @@ class AsyncEvents:
         sport: Sequence[RequestSport] | RequestSport | None = None,
         status: Sequence[RequestEventStatus] | RequestEventStatus | None = None,
         country: Sequence[str] | str | None = None,
+        competition: Sequence[str] | str | None = None,
         meeting: Sequence[str] | str | None = None,
         event: Sequence[str] | str | None = None,
         venue: Sequence[str] | str | None = None,
@@ -230,6 +262,7 @@ class AsyncEvents:
                 sport=sport,
                 status=status,
                 country=country,
+                competition=competition,
                 meeting=meeting,
                 event=event,
                 venue=venue,
@@ -250,6 +283,7 @@ class AsyncEvents:
         sport: Sequence[RequestSport] | RequestSport | None = None,
         status: Sequence[RequestEventStatus] | RequestEventStatus | None = None,
         country: Sequence[str] | str | None = None,
+        competition: Sequence[str] | str | None = None,
         meeting: Sequence[str] | str | None = None,
         event: Sequence[str] | str | None = None,
         venue: Sequence[str] | str | None = None,
@@ -270,6 +304,7 @@ class AsyncEvents:
                 sport=sport,
                 status=status,
                 country=country,
+                competition=competition,
                 meeting=meeting,
                 event=event,
                 venue=venue,
@@ -299,34 +334,23 @@ class AsyncEvents:
         id: str,
         *,
         source: Sequence[str] | str | None = None,
-        key: Sequence[RequestMarket] | RequestMarket | None = None,
-        source_kind: Sequence[RequestSourceKind] | RequestSourceKind | None = None,
-        max_age: int | None = None,
-        view: SnapshotView | None = None,
+        market: Sequence[RequestMarket] | RequestMarket | None = None,
+        outcome: Sequence[str] | str | None = None,
+        market_kind: Sequence[str] | str | None = None,
         depth: OddsDepth | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
         resync_token: str | None = None,
     ) -> EventSnapshot:
-        """Read one event's full card or a compact price summary.
-
-        Ordinary full cards carry a stream cursor for `client.follow(snapshot)`.
-        Summary, source-kind, age-filtered and top-depth reads have no handoff.
-        `resync_token` waives the charge for a re-snapshot after a merge resync.
-
-        `include="history"` fills each `Odds.history` with that source's
-        fluctuations and doubles what the call costs against your monthly quota,
-        exactly like the equivalent `/v2/odds` read. Ask for it only when needed.
-        """
+        """Read one event's full card, canonical markets, odds, coverage, and stream handoff."""
         return await self._client._aget(
             f"/v2/events/{path_segment(id)}/snapshot",
             {
                 **list_query(
                     source=source,
-                    key=key,
-                    source_kind=source_kind,
-                    max_age=max_age,
-                    view=view,
+                    market=market,
+                    outcome=outcome,
+                    market_kind=market_kind,
                     depth=depth,
                     pool=pool,
                     include=include,
@@ -334,4 +358,33 @@ class AsyncEvents:
                 "resyncToken": resync_token,
             },
             EventSnapshot,
+        )
+
+    async def summary(
+        self,
+        id: str,
+        *,
+        source: Sequence[str] | str | None = None,
+        source_kind: Sequence[RequestSourceKind] | RequestSourceKind | None = None,
+        market: Sequence[RequestMarket] | RequestMarket | None = None,
+        outcome: Sequence[str] | str | None = None,
+        market_kind: Sequence[str] | str | None = None,
+        max_age: int | None = None,
+        include: Sequence[SummaryIncludeFlag] | SummaryIncludeFlag | None = None,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
+    ) -> EventSummary:
+        """Read a compact point-in-time price comparison (`GET /v2/events/{id}/summary`)."""
+        return await self._client._aget(
+            f"/v2/events/{path_segment(id)}/summary",
+            list_query(
+                source=source,
+                source_kind=source_kind,
+                market=market,
+                outcome=outcome,
+                market_kind=market_kind,
+                max_age=max_age,
+                include=include,
+                pool=pool,
+            ),
+            EventSummary,
         )

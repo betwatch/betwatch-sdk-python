@@ -12,6 +12,7 @@ from .coverage import Coverage
 from .entrant import Entrant
 from .enums import EventStatus, MarketKey
 from .event import EventResult
+from .market import Market
 from .odds import Odds
 
 _T = TypeVar("_T")
@@ -22,9 +23,10 @@ class StreamEvent(Model):
 
     id: str
     status: EventStatus
-    start_at: datetime | None = None
-    updated_at: datetime | None = None
+    scheduled_start_at: datetime | None = None
+    actual_start_at: datetime | None = None
     result: EventResult | None = None
+    updated_at: datetime | None = None
 
 
 class StreamCursor(Model):
@@ -60,6 +62,12 @@ class EventFrame(Model):
     type: Literal["event"] = "event"
 
 
+class MarketFrame(Model):
+    data: Market
+    cursor: str | None = None
+    type: Literal["market"] = "market"
+
+
 class EntrantFrame(Model):
     data: Entrant
     cursor: str | None = None
@@ -73,10 +81,10 @@ class OddsFrame(Model):
 
 
 class OddsSet(Model):
-    """Snapshot-only coalesced odds for one win or place. Each item is a live Odds row."""
+    """Snapshot-only coalesced odds for one market. Each item is a live Odds row."""
 
     event_id: str
-    key: MarketKey
+    market: MarketKey
     places_paid: int | None = None
     items: list[Odds] = []
 
@@ -106,6 +114,7 @@ StreamFrame = (
     ReadyFrame
     | SyncFrame
     | EventFrame
+    | MarketFrame
     | EntrantFrame
     | OddsFrame
     | OddsSetFrame
@@ -116,6 +125,7 @@ StreamFrame = (
 
 _ODDS_DECODER = msgspec.json.Decoder(Odds)
 _COVERAGE_DECODER = msgspec.json.Decoder(Coverage)
+_MARKET_DECODER = msgspec.json.Decoder(Market)
 _ENTRANT_DECODER = msgspec.json.Decoder(Entrant)
 _EVENT_DECODER = msgspec.json.Decoder(StreamEvent)
 _ODDS_SET_DECODER = msgspec.json.Decoder(OddsSet)
@@ -141,6 +151,8 @@ def frame_for_event(event: str, cursor: str | None, payload: bytes) -> StreamFra
         return OddsFrame(data=_decode_fast(_ODDS_DECODER, raw, Odds), cursor=cursor)
     if event == "coverage":
         return CoverageFrame(data=_decode_fast(_COVERAGE_DECODER, raw, Coverage), cursor=cursor)
+    if event == "market":
+        return MarketFrame(data=_decode_fast(_MARKET_DECODER, raw, Market), cursor=cursor)
     if event == "entrant":
         return EntrantFrame(data=_decode_fast(_ENTRANT_DECODER, raw, Entrant), cursor=cursor)
     if event == "event":

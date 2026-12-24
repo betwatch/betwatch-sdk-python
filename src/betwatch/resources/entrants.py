@@ -31,7 +31,7 @@ class Entrants:
 
         Example: `client.entrants.list(event=event_id)`
         """
-        if not event and not competitor:
+        if not (after or before) and not (event or competitor):
             raise FilterRequiredError(
                 "entrants",
                 "event or competitor",
@@ -106,7 +106,7 @@ class AsyncEntrants:
         limit: int | None = None,
         include: Sequence[EntrantIncludeFlag] | EntrantIncludeFlag | None = None,
     ) -> EntrantPage:
-        if not event and not competitor:
+        if not (after or before) and not (event or competitor):
             raise FilterRequiredError(
                 "entrants",
                 "event or competitor",

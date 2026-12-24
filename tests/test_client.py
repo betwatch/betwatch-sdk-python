@@ -10,16 +10,31 @@ from betwatch._base_client import decode_model
 from betwatch.types.snapshot import EventSnapshot
 
 
-def _snapshot(*, source: list[str] | None = None) -> EventSnapshot:
+def _snapshot(*, source: list[str] | None = None, depth: str | None = None) -> EventSnapshot:
+    stream: dict[str, Any] = {"cursor": "cur_1", "event": ["evt_1"], "source": source or []}
+    if depth is not None:
+        stream["depth"] = depth
     return decode_model(
         "/v2/events/evt_1/snapshot",
-        (
-            b'{"stream":{"cursor":"cur_1","event":["evt_1"],"source":'
-            + __import__("json").dumps(source or []).encode()
-            + b'},"event":{"id":"evt_1","sport":"thoroughbred","name":"R1",'
-            b'"startAt":"2026-08-15T04:00:00Z","status":"open"},"entrants":[],'
-            b'"odds":[],"coverage":[]}'
-        ),
+        __import__("json")
+        .dumps(
+            {
+                "stream": stream,
+                "event": {
+                    "id": "evt_1",
+                    "sport": "thoroughbred",
+                    "name": "R1",
+                    "scheduledStartAt": "2026-08-15T04:00:00Z",
+                    "status": "open",
+                    "racing": {"raceNumber": 1},
+                },
+                "entrants": [],
+                "markets": [],
+                "odds": [],
+                "coverage": [],
+            }
+        )
+        .encode(),
         EventSnapshot,
     )
 
@@ -27,18 +42,23 @@ def _snapshot(*, source: list[str] | None = None) -> EventSnapshot:
 def test_follow_uses_server_issued_continuation_scope() -> None:
     with Betwatch(api_key="bw_test", base_url="http://localhost:8888") as client:
         stream = client.follow(_snapshot(source=["sportsbet"]))
+        full_stream = client.follow(_snapshot(source=["sportsbet"]), depth="full")
+        preserved = client.follow(_snapshot(depth="full"))
 
     assert stream.cursor == "cur_1"
     assert stream._params["event"] == ("evt_1",)
     assert stream._params["source"] == ("sportsbet",)
     assert stream._params["snapshot"] == "none"
+    assert stream._params["depth"] == "top"
+    assert full_stream._params["depth"] == "full"
+    assert preserved._params["depth"] == "full"
 
 
 def test_snapshot_rejects_missing_or_empty_continuation_cursor() -> None:
     body = (
         b'{"stream":{"cursor":"","event":["evt_1"],"source":[]},'
         b'"event":{"id":"evt_1","sport":"thoroughbred","name":"R1",'
-        b'"startAt":"2026-08-15T04:00:00Z","status":"open"}}'
+        b'"scheduledStartAt":"2026-08-15T04:00:00Z","status":"open"}}'
     )
     with pytest.raises(Exception, match="stream.cursor must be non-empty"):
         decode_model("/v2/events/evt_1/snapshot", body, EventSnapshot)
@@ -52,7 +72,7 @@ def test_racing_scope_owns_first_page_filters_and_page_cursor_is_token_only() ->
             self.params = params
             return httpx.Response(
                 200,
-                content=b'{"stream":{"cursor":"cur_1"},"events":[],"entrants":[],"odds":[],"coverage":[]}',
+                content=b'{"stream":{"cursor":"cur_1"},"events":[],"entrants":[],"markets":[],"odds":[],"coverage":[]}',
             )
 
         def close(self) -> None:
@@ -62,18 +82,19 @@ def test_racing_scope_owns_first_page_filters_and_page_cursor_is_token_only() ->
     scope = RacingScope(
         sport=["thoroughbred", "greyhound"],
         country="au",
-        key="win",
+        market="win",
         entrant="ent_1",
     )
     client = Betwatch(api_key="bw_test", base_url="http://localhost:8888")
     object.__setattr__(client, "_raw", raw)
     try:
-        client.snapshot(scope, limit=10)
+        client.snapshot(scope, limit=10, depth="top")
         assert raw.params == [
             ("sport", "thoroughbred,greyhound"),
             ("country", "au"),
-            ("key", "win"),
+            ("market", "win"),
             ("entrant", "ent_1"),
+            ("depth", "top"),
             ("limit", "10"),
         ]
         client.snapshot_page(before="page_2")
@@ -86,7 +107,8 @@ def test_racing_scope_owns_first_page_filters_and_page_cursor_is_token_only() ->
     ]
     assert stream._params["sport"] == ("thoroughbred", "greyhound")
     assert stream._params["country"] == ("au",)
-    assert stream._params["key"] == ("win",)
+    assert stream._params["market"] == ("win",)
+    assert stream._params["depth"] == "top"
 
 
 def test_stream_exposes_only_a_server_compatible_continuation() -> None:
@@ -101,10 +123,11 @@ def test_stream_exposes_only_a_server_compatible_continuation() -> None:
     assert continuation.cursor == "cur_latest"
     assert continuation.event == ["evt_1"]
     assert continuation.source == ["sportsbet"]
+    assert continuation.depth == "top"
     assert StreamContinuation.from_json(continuation.to_json()) == continuation
     # The same follow request the server names in a snapshot's `stream.url`.
     assert continuation.url == (
-        "/v2/stream?cursor=cur_latest&event=evt_1&snapshot=none&source=sportsbet"
+        "/v2/stream?cursor=cur_latest&depth=top&event=evt_1&snapshot=none&source=sportsbet"
     )
 
 
@@ -243,7 +266,7 @@ def test_path_ids_are_percent_encoded_and_non_empty() -> None:
         return httpx.Response(
             200,
             content=b'{"id":"evt_1","sport":"thoroughbred","name":"R1",'
-            b'"startAt":"2026-08-15T04:00:00Z","status":"open"}',
+            b'"scheduledStartAt":"2026-08-15T04:00:00Z","status":"open"}',
         )
 
     with Betwatch(

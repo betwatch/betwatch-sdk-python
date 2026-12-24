@@ -275,22 +275,29 @@ def test_missing_budget_headers_leave_rate_limit_unset() -> None:
 # --- opaque ids and unknown fields --------------------------------------
 
 
-def test_dotted_derived_id_reaches_the_path_untouched() -> None:
+def test_natural_key_odds_lookup_and_no_retrieve_method() -> None:
     raw = FakeRaw(
         httpx.Response(
             200,
-            content=b'{"$schema":"https://x/Odds.json","id":"odd_7Yz.4mQ",'
-            b'"eventId":"evt_1","key":"win",'
-            b'"source":{"id":"sportsbet","name":"Sportsbet","kind":"bookmaker"},"state":"available","price":3.4}',
+            content=b'{"$schema":"https://x/OddsPage.json","items":[{'
+            b'"eventId":"evt_1","market":"win","entrantId":"ent_1",'
+            b'"sourceId":"sportsbet","kind":"fixed","state":"available",'
+            b'"confirmation":"confirmed","price":3.4,"rev":"0000000000000001"}]}',
         )
     )
     client = _client(raw, max_retries=0)
     try:
-        odds = client.odds.retrieve("odd_7Yz.4mQ")
+        assert not hasattr(client.odds, "retrieve")
+        page = client.odds.list(
+            event="evt_1", market="win", entrant="ent_1", source="sportsbet", include="settled"
+        )
     finally:
         client.close()
-    assert raw.calls[0][0] == "/v2/odds/odd_7Yz.4mQ"
-    assert odds.id == "odd_7Yz.4mQ"
+    assert raw.calls[0][0] == "/v2/odds"
+    assert ("market", "win") in raw.calls[0][1]
+    assert ("include", "settled") in raw.calls[0][1]
+    assert page[0].natural_key == ("evt_1", "win", "ent_1", "sportsbet")
+    assert page[0].price == 3.4
 
 
 def test_schema_member_and_future_fields_are_ignored() -> None:
@@ -318,12 +325,12 @@ async def test_async_iter_feeds_the_cursor_back_to_the_same_collection() -> None
         httpx.Response(
             200,
             content=b'{"items":[{"id":"evt_1","sport":"thoroughbred","name":"R1",'
-            b'"startAt":"2026-08-15T04:00:00Z","status":"open"}],"next":"cur_page2"}',
+            b'"scheduledStartAt":"2026-08-15T04:00:00Z","status":"open"}],"next":"cur_page2"}',
         ),
         httpx.Response(
             200,
             content=b'{"items":[{"id":"evt_2","sport":"thoroughbred","name":"R2",'
-            b'"startAt":"2026-08-15T04:30:00Z","status":"open"}],"next":null}',
+            b'"scheduledStartAt":"2026-08-15T04:30:00Z","status":"open"}],"next":null}',
         ),
     ]
     raw = AsyncFakeRaw(*pages)
@@ -385,20 +392,20 @@ def test_the_contract_still_declares_no_redirect() -> None:
     )
 
 
-def test_a_derived_id_lost_to_a_merge_is_a_plain_not_found() -> None:
-    """Stored ids survive a merge; derived ids do not, and that is not a bug.
-
-    `mkt_`, `out_` and `odd_` embed their owning event, so after a merge the
-    same market has a different id. The correct client response is to re-read
-    the event, so this must surface as an ordinary NotFoundError rather than
-    anything that invites special handling.
-    """
-    from betwatch import NotFoundError
-
-    client = _client(FakeRaw(_problem(404, ErrorCodes.NOT_FOUND)), max_retries=0)
+def test_relaxed_cursor_pagination_allows_after_without_repeating_filters() -> None:
+    raw = FakeRaw(
+        httpx.Response(200, content=b'{"items":[]}'),
+        httpx.Response(200, content=b'{"items":[]}'),
+    )
+    client = _client(raw, max_retries=0)
     try:
-        with pytest.raises(NotFoundError) as caught:
-            client.odds.retrieve("odd_7Yz.4mQ")
+        client.odds.list(after="lst_odds_p2")
+        client.entrants.list(after="lst_entrants_p2")
+        client.odds.list(competition="cpn_epl")
     finally:
         client.close()
-    assert caught.value.code == ErrorCodes.NOT_FOUND
+    assert raw.calls == [
+        ("/v2/odds", [("after", "lst_odds_p2")]),
+        ("/v2/entrants", [("after", "lst_entrants_p2")]),
+        ("/v2/odds", [("competition", "cpn_epl")]),
+    ]

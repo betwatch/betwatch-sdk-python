@@ -20,14 +20,16 @@ from __future__ import annotations
 
 from typing import Any, TypeAlias
 
-from .types.coverage import Coverage, CoverageBook
+from .types.coverage import Coverage, CoverageBook, ExchangeMarket
 from .types.entrant import Deduction, Entrant
 from .types.event import EventResult
-from .types.odds import Exchange, Odds
+from .types.market import Market
+from .types.odds import ExchangeRunner, ExchangeSP, Odds
 from .types.stream import (
     CoverageFrame,
     EntrantFrame,
     EventFrame,
+    MarketFrame,
     OddsFrame,
     OddsSetFrame,
     StreamEvent,
@@ -37,27 +39,36 @@ from .types.stream import (
 _Key: TypeAlias = tuple[str | int | None, ...]
 
 
-def _exchange_sig(exchange: Exchange) -> Any:
-    matched = (
-        (exchange.matched.amount_cents, exchange.matched.currency) if exchange.matched else None
-    )
-    market_matched = (
-        (exchange.market_matched.amount_cents, exchange.market_matched.currency)
-        if exchange.market_matched
-        else None
-    )
+def _sp_sig(sp: ExchangeSP | None) -> Any:
+    if sp is None:
+        return None
+    return (sp.actual, sp.near, sp.far, tuple(sp.back), tuple(sp.lay))
+
+
+def _exchange_runner_sig(exchange: ExchangeRunner) -> Any:
     return (
-        exchange.market_state,
-        exchange.outcome_state,
-        exchange.in_play,
+        exchange.status,
         exchange.last,
-        exchange.starting_price,
-        exchange.near_starting_price,
-        exchange.far_starting_price,
-        matched,
-        market_matched,
-        [(level.price, level.size) for level in exchange.back],
-        [(level.price, level.size) for level in exchange.lay],
+        exchange.matched,
+        _sp_sig(exchange.sp),
+        tuple(exchange.back),
+        tuple(exchange.lay),
+    )
+
+
+def _exchange_market_sig(exchange: ExchangeMarket | None) -> Any:
+    if exchange is None:
+        return None
+    return (
+        exchange.market_id,
+        exchange.status,
+        exchange.in_play,
+        exchange.currency,
+        exchange.matched,
+        exchange.bsp_market,
+        exchange.bsp_reconciled,
+        exchange.version,
+        exchange.number_of_active_runners,
     )
 
 
@@ -94,24 +105,48 @@ def _deduction_sig(deduction: Deduction | None) -> Any:
     )
 
 
+def _odds_sig(row: Odds) -> tuple[_Key, Any]:
+    ex = row.exchange
+    return (
+        ("odds", row.event_id, row.market, row.selection, row.source_id),
+        (
+            row.kind,
+            row.price,
+            row.last_price,
+            row.state,
+            row.confirmation,
+            row.places_paid,
+            _exchange_runner_sig(ex) if ex is not None else None,
+        ),
+    )
+
+
 def _identity(item: Any) -> tuple[_Key, Any] | None:
     """The thing's identity, and the compact immutable state that makes it 'changed'."""
     if isinstance(item, Odds):
-        ex = item.exchange
+        return _odds_sig(item)
+    if isinstance(item, StreamEvent):
         return (
-            ("odds", item.id),
+            ("event", item.id),
             (
-                item.price,
-                item.state,
-                item.confirmation,
-                item.best_back,
-                item.best_lay,
-                item.last,
-                _exchange_sig(ex) if ex is not None else None,
+                item.status,
+                item.scheduled_start_at,
+                item.actual_start_at,
+                _result_sig(item.result),
             ),
         )
-    if isinstance(item, StreamEvent):
-        return ("event", item.id), (item.status, item.start_at, _result_sig(item.result))
+    if isinstance(item, Market):
+        return (
+            ("market", item.event_id, item.market),
+            (
+                item.state,
+                item.places_paid,
+                item.line,
+                item.main,
+                item.main_line,
+                tuple((o.key, o.label, o.line) for o in item.outcomes),
+            ),
+        )
     if isinstance(item, Entrant):
         racing = item.racing
         return (
@@ -131,9 +166,33 @@ def _identity(item: Any) -> tuple[_Key, Any] | None:
             ),
         )
     if isinstance(item, Coverage):
+        ew = (
+            (item.each_way.places, item.each_way.fraction_num, item.each_way.fraction_den)
+            if item.each_way is not None
+            else None
+        )
+        terms = (
+            (
+                item.terms.bog,
+                item.terms.nrnb,
+                item.terms.extra_places,
+                item.terms.sp_available,
+            )
+            if item.terms is not None
+            else None
+        )
         return (
-            ("coverage", item.event_id, item.key, item.places_paid, item.source_id),
-            (item.state, item.market_state, item.observed_state, _book_sig(item.book)),
+            ("coverage", item.event_id, item.market, item.source_id),
+            (
+                item.state,
+                item.market_state,
+                item.observed_state,
+                item.places_paid,
+                ew,
+                terms,
+                _book_sig(item.book),
+                _exchange_market_sig(item.exchange),
+            ),
         )
     return None
 
@@ -141,7 +200,7 @@ def _identity(item: Any) -> tuple[_Key, Any] | None:
 def _payload(item: Any) -> Any:
     if isinstance(
         item,
-        (OddsFrame, EventFrame, EntrantFrame, CoverageFrame),
+        (OddsFrame, EventFrame, MarketFrame, EntrantFrame, CoverageFrame),
     ):
         return item.data
     return item
@@ -161,33 +220,12 @@ class ChangeTracker:
     def changed(self, item: StreamFrame | Odds | Any) -> bool:
         """True if this is new or its state moved. Unknown kinds are always new."""
         if isinstance(item, OddsFrame):
-            row = item.data
-            key: _Key = ("odds", row.id)
-            ex = row.exchange
-            value: Any = (
-                row.price,
-                row.state,
-                row.confirmation,
-                row.best_back,
-                row.best_lay,
-                row.last,
-                _exchange_sig(ex) if ex is not None else None,
-            )
+            key, value = _odds_sig(item.data)
             previous = self._seen.get(key, _MISSING)
             self._seen[key] = value
             return previous is _MISSING or previous != value
         if isinstance(item, Odds):
-            key = ("odds", item.id)
-            ex = item.exchange
-            value = (
-                item.price,
-                item.state,
-                item.confirmation,
-                item.best_back,
-                item.best_lay,
-                item.last,
-                _exchange_sig(ex) if ex is not None else None,
-            )
+            key, value = _odds_sig(item)
             previous = self._seen.get(key, _MISSING)
             self._seen[key] = value
             return previous is _MISSING or previous != value

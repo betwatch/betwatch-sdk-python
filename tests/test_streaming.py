@@ -17,9 +17,9 @@ def test_decoder_parses_named_event_and_keeps_last_event_id() -> None:
         b"\n"
         b"id: cur_2\n"
         b"event: odds\n"
-        b'data: {"id":"odd_1","eventId":"evt_1","key":"win",'
-        b'"source":{"id":"sportsbet","name":"Sportsbet","kind":"bookmaker"},'
-        b'"state":"available","price":3.2}\n'
+        b'data: {"eventId":"evt_1","market":"win","entrantId":"ent_1",'
+        b'"sourceId":"sportsbet","kind":"fixed",'
+        b'"state":"available","confirmation":"confirmed","price":3.2}\n'
         b"\n"
     )
     events = list(SSEDecoder().iter_bytes(iter([raw[:17], raw[17:40], raw[40:]])))
@@ -37,10 +37,10 @@ def test_odds_set_frame_decodes_live_shaped_rows() -> None:
     raw = (
         b"id: cur_set\n"
         b"event: odds_set\n"
-        b'data: {"eventId":"evt_1","key":"win","items":['
-        b'{"id":"odd_1","eventId":"evt_1","key":"win",'
-        b'"source":{"id":"ladbrokes","name":"Ladbrokes","kind":"bookmaker"},'
-        b'"state":"available","price":4.2}]}\n'
+        b'data: {"eventId":"evt_1","market":"win","items":['
+        b'{"eventId":"evt_1","market":"win","entrantId":"ent_1",'
+        b'"sourceId":"ladbrokes","kind":"fixed",'
+        b'"state":"available","confirmation":"confirmed","price":4.2}]}\n'
         b"\n"
     )
     events = list(SSEDecoder().iter_bytes(iter([raw])))
@@ -51,7 +51,7 @@ def test_odds_set_frame_decodes_live_shaped_rows() -> None:
     assert isinstance(frame, OddsSetFrame)
     rows = list(iter_odds(frame))
     assert len(rows) == 1
-    assert rows[0].source.id == "ladbrokes"
+    assert rows[0].source_id == "ladbrokes"
     assert rows[0].price == 4.2
     assert frame.cursor == "cur_set"
 
@@ -64,7 +64,7 @@ def test_iter_sse_skips_comments_and_frame_policy_skips_ping() -> None:
         b"\n"
         b"id: cur_event\n"
         b"event: event\n"
-        b'data: {"id":"evt_1","status":"open","startAt":"2026-08-14T04:00:00Z"}\n'
+        b'data: {"id":"evt_1","status":"open","scheduledStartAt":"2026-08-14T04:00:00Z"}\n'
         b"\n"
     )
     decoded = list(iter_sse(iter([raw])))
@@ -134,7 +134,7 @@ def test_watch_spends_the_resync_token_on_its_re_snapshot() -> None:
                 200,
                 content=b'{"stream":{"cursor":"cur_1","event":["evt_1"]},'
                 b'"event":{"id":"evt_1","sport":"thoroughbred","name":"R1",'
-                b'"startAt":"2026-08-15T04:00:00Z","status":"open"}}',
+                b'"scheduledStartAt":"2026-08-15T04:00:00Z","status":"open"}}',
             )
         return httpx.Response(
             200, content=next(streams), headers={"content-type": "text/event-stream"}
@@ -150,7 +150,7 @@ def test_watch_spends_the_resync_token_on_its_re_snapshot() -> None:
         frame = next(iter(live))
 
     assert isinstance(frame, SyncFrame)
-    assert snapshot_params == [{}, {"resyncToken": "rst_1"}]
+    assert snapshot_params == [{"depth": "top"}, {"depth": "top", "resyncToken": "rst_1"}]
 
 
 def test_malformed_known_frame_is_not_downgraded_to_unknown() -> None:
@@ -170,12 +170,13 @@ def test_resume_replays_a_withdrawal_that_failed_to_decode(monkeypatch) -> None:
     from betwatch import Betwatch
 
     quote = {
-        "id": "odd_1",
         "eventId": "evt_1",
         "entrantId": "ent_1",
-        "key": "win",
-        "source": {"id": "sportsbet", "name": "Sportsbet", "kind": "bookmaker"},
+        "market": "win",
+        "sourceId": "sportsbet",
+        "kind": "fixed",
         "state": "available",
+        "confirmation": "confirmed",
         "price": 3.4,
     }
     snapshot = json.loads(_snapshot_bytes("cur_rest"))
@@ -256,7 +257,7 @@ def test_empty_event_id_fails_closed_instead_of_reusing_stale_cursor() -> None:
 
 
 def test_decoder_handles_crlf_and_multiline_data() -> None:
-    raw = b'id: cur_coverage\r\nevent: coverage\r\ndata: {"eventId":"evt_1","key":"win",\r\ndata: "sourceId":"sportsbet","state":"priced"}\r\n\r\n'
+    raw = b'id: cur_coverage\r\nevent: coverage\r\ndata: {"eventId":"evt_1","market":"win",\r\ndata: "sourceId":"sportsbet","state":"priced"}\r\n\r\n'
     events = list(SSEDecoder().iter_bytes(iter([raw])))
     assert len(events) == 1
     frame = frame_from_sse(events[0])
@@ -483,9 +484,9 @@ def test_resume_reconnects_with_the_last_frame_id_not_the_original_cursor() -> N
     stream = Stream(client, {"snapshot": "none", "cursor": "cur_start"}, reconnect=True)
 
     row = (
-        b'{"id":"odd_1.a","eventId":"evt_1","key":"win",'
-        b'"source":{"id":"sportsbet","name":"Sportsbet","kind":"bookmaker"},'
-        b'"state":"available","price":3.4}'
+        b'{"eventId":"evt_1","market":"win","entrantId":"ent_1",'
+        b'"sourceId":"sportsbet","kind":"fixed",'
+        b'"state":"available","confirmation":"confirmed","price":3.4}'
     )
     first = b'event: sync\nid: cur_sync\ndata: {"cursor":"cur_sync"}\n\n'
     first += b"event: odds\nid: cur_last\ndata: " + row + b"\n\n"
@@ -525,8 +526,8 @@ def _snapshot_bytes(cursor: str) -> bytes:
     return (
         b'{"stream":{"cursor":"' + cursor.encode() + b'","event":["evt_1"],'
         b'"source":["sportsbet"]},"event":{"id":"evt_1","sport":"thoroughbred",'
-        b'"name":"R1","startAt":"2026-08-15T04:00:00Z","status":"open"},'
-        b'"entrants":[],"odds":[],"coverage":[]}'
+        b'"name":"R1","scheduledStartAt":"2026-08-15T04:00:00Z","status":"open"},'
+        b'"entrants":[],"markets":[],"odds":[],"coverage":[]}'
     )
 
 
@@ -852,8 +853,8 @@ def test_stream_provisional_full_snapshot_drop_raises_resync_not_mixed(
     class MidBootstrapDrop(httpx.SyncByteStream):
         def __iter__(self):
             yield (
-                b'event: event\ndata: {"id":"evt_1","sport":"thoroughbred",'
-                b'"name":"R1","startAt":"2026-08-14T04:00:00Z","status":"open"}\n\n'
+                b'event: event\ndata: {"id":"evt_1","status":"open",'
+                b'"scheduledStartAt":"2026-08-14T04:00:00Z"}\n\n'
             )
             raise httpx.ReadError("connection reset mid snapshot")
 
@@ -1073,8 +1074,8 @@ def test_watch_snapshot_property_409_initial_recovery_and_on_resync(
         return (
             f'{{"stream":{{"cursor":"{cursor}"}},'
             f'"event":{{"id":"evt_1","sport":"thoroughbred","name":"R1",'
-            f'"startAt":"2026-08-14T04:00:00Z","status":"open"}},'
-            f'"entrants":[],"odds":[],"coverage":[]}}'
+            f'"scheduledStartAt":"2026-08-14T04:00:00Z","status":"open"}},'
+            f'"entrants":[],"markets":[],"odds":[],"coverage":[]}}'
         ).encode()
 
     def handler(request: httpx.Request) -> httpx.Response:

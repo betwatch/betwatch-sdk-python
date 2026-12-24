@@ -18,7 +18,10 @@ async def main() -> None:
         async with client.stream(RacingScope(event=ids), snapshot="full") as stream:
             async for frame in stream:
                 if isinstance(frame, OddsFrame):
-                    print(frame.data.source.id, frame.data.price)
+                    print(
+                        frame.data.source_id,
+                        frame.data.price if frame.data.price is not None else frame.data.best_back,
+                    )
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator, Iterator, Sequence
 from typing import TYPE_CHECKING
 
 from .._base_client import list_query
+from ..types.enums import SourceIncludeFlag
 from ..types.source import Source, SourcePage
 from ._pagination import awalk, walk
 
@@ -23,10 +24,18 @@ class Sources:
         limit: int | None = None,
         source: Sequence[str] | str | None = None,
         event: str | None = None,
+        include: Sequence[SourceIncludeFlag] | SourceIncludeFlag | None = None,
     ) -> SourcePage:
         return self._client._get(
             "/v2/sources",
-            list_query(after=after, before=before, limit=limit, source=source, event=event),
+            list_query(
+                after=after,
+                before=before,
+                limit=limit,
+                source=source,
+                event=event,
+                include=include,
+            ),
             SourcePage,
         )
 
@@ -36,6 +45,7 @@ class Sources:
         limit: int | None = None,
         source: Sequence[str] | str | None = None,
         event: str | None = None,
+        include: Sequence[SourceIncludeFlag] | SourceIncludeFlag | None = None,
     ) -> Iterator[Source]:
         """Walk every page of matching source rows.
 
@@ -48,6 +58,7 @@ class Sources:
                 limit=limit,
                 source=source,
                 event=event,
+                include=include,
                 after=after,
             )
 
@@ -66,10 +77,18 @@ class AsyncSources:
         limit: int | None = None,
         source: Sequence[str] | str | None = None,
         event: str | None = None,
+        include: Sequence[SourceIncludeFlag] | SourceIncludeFlag | None = None,
     ) -> SourcePage:
         return await self._client._aget(
             "/v2/sources",
-            list_query(after=after, before=before, limit=limit, source=source, event=event),
+            list_query(
+                after=after,
+                before=before,
+                limit=limit,
+                source=source,
+                event=event,
+                include=include,
+            ),
             SourcePage,
         )
 
@@ -79,6 +98,7 @@ class AsyncSources:
         limit: int | None = None,
         source: Sequence[str] | str | None = None,
         event: str | None = None,
+        include: Sequence[SourceIncludeFlag] | SourceIncludeFlag | None = None,
     ) -> AsyncIterator[Source]:
         """Walk every page of matching source rows.
 
@@ -91,6 +111,7 @@ class AsyncSources:
                 limit=limit,
                 source=source,
                 event=event,
+                include=include,
                 after=after,
             )
 

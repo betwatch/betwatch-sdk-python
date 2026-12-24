@@ -26,12 +26,13 @@ from ._exceptions import (
 )
 from ._ratelimit import RateLimit
 from .types.common import as_sequence, format_time
-from .types.enums import BudgetHeaders, StreamCompression, StreamFrameKind
+from .types.enums import BudgetHeaders, OddsDepth, StreamCompression, StreamFrameKind
 
 _T = TypeVar("_T")
 
 DEFAULT_BASE_URL = "https://api-beta.betwatch.com"
 DEFAULT_MAX_RETRIES = 2
+DEFAULT_STREAM_DEPTH: OddsDepth = "top"
 # A `snapshot=full` bootstrap can send nothing for 45s or more while the server
 # hydrates — measured 23s, 35s and 46s of complete silence on a broad scope — so
 # a 45s read timeout aborted healthy streams and restarted them from zero. This
@@ -42,7 +43,7 @@ _MAX_RETRY_DELAY = 8.0
 _MAX_RETRY_AFTER = 60.0
 _MAX_BACKOFF_EXP = 5
 _RETRYABLE_STATUS = frozenset({408, 429, 500, 502, 503, 504})
-_VALID_FRAME_KINDS = frozenset({"event", "entrant", "odds", "coverage"})
+_VALID_FRAME_KINDS = frozenset({"event", "market", "entrant", "odds", "coverage"})
 _VALID_COMPRESSIONS = frozenset({"gzip", "zstd"})
 
 
@@ -77,7 +78,8 @@ def normalize_frames(
     for item in raw:
         if not isinstance(item, str) or item not in _VALID_FRAME_KINDS:
             raise ValueError(
-                f"invalid frames value {item!r} (expected one of: coverage, entrant, event, odds)"
+                f"invalid frames value {item!r} "
+                "(expected one of: coverage, entrant, event, market, odds)"
             )
         if item not in seen:
             seen.append(cast(StreamFrameKind, item))
@@ -282,17 +284,19 @@ def list_query(
     *,
     sport: Sequence[str] | str | None = None,
     country: Sequence[str] | str | None = None,
+    competition: Sequence[str] | str | None = None,
     meeting: Sequence[str] | str | None = None,
     event: Sequence[str] | str | None = None,
     venue: Sequence[str] | str | None = None,
-    key: Sequence[str] | str | None = None,
+    market: Sequence[str] | str | None = None,
+    outcome: Sequence[str] | str | None = None,
+    market_kind: Sequence[str] | str | None = None,
     entrant: Sequence[str] | str | None = None,
     source: Sequence[str] | str | None = None,
     source_kind: Sequence[str] | str | None = None,
     pool: Sequence[str] | str | None = None,
     max_age: int | None = None,
     depth: str | None = None,
-    view: str | None = None,
     competitor: Sequence[str] | str | None = None,
     start_from: datetime | str | None = None,
     start_to: datetime | str | None = None,
@@ -309,17 +313,19 @@ def list_query(
         "sport": _csv(sport),
         "status": _csv(status),
         "country": _csv(country),
+        "competition": _csv(competition),
         "meeting": _csv(meeting),
         "event": _csv(event),
         "venue": _csv(venue),
-        "key": _csv(key),
+        "market": _csv(market),
+        "outcome": _csv(outcome),
+        "marketKind": _csv(market_kind),
         "entrant": _csv(entrant),
         "source": _csv(source),
         "sourceKind": _csv(source_kind),
         "pool": _csv(pool),
         "maxAge": max_age,
         "depth": depth,
-        "view": view,
         "competitor": _csv(competitor),
         "startFrom": format_time(start_from, name="start_from"),
         "startTo": format_time(start_to, name="start_to"),

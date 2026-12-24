@@ -28,7 +28,7 @@ pip install --pre betwatch
 ```
 
 `--pre` selects the 2.x beta. Pin the version you tested against, for example
-`betwatch==2.0.0b9`.
+`betwatch==2.0.0b10`.
 
 Python 3.11+. The only dependencies are `httpx`, `msgspec`, and `zstandard`
 (for `zstd` compression on REST and SSE out of the box).
@@ -51,16 +51,17 @@ The client talks to `https://api-beta.betwatch.com` unless you set
 
 | Betwatch | Means |
 |---|---|
-| **Event** | One race. `client.events` |
-| **Entrant** | A runner in a race. `card.entrants` |
-| **Odds** | One source's current win or place price on one runner. `card.odds` |
-| **Source** | A bookmaker, tote or exchange. `client.sources.list()`; bookmakers carry `region` (`au`, `nz`, `gb`) |
+| **Event** | One race (`event.racing`) or sports fixture (`event.fixture`). `client.events` |
+| **Entrant / Participant** | A runner in a race (`card.entrants`) or team/player in a fixture (`card.participants`) |
+| **Market** | One canonical market (`card.markets`, e.g. `"win"`, `"place"`, or a sports market spec) |
+| **Odds** | One source's quote keyed naturally by `(event_id, market, selection, source_id)`. `card.odds` |
+| **Source** | A bookmaker, tote or exchange (`client.sources.list()`), carrying `brand`, `region`, `currency`, `pricing_group`, and `capabilities` |
 | **Meeting / Venue** | A day's racing at a track / the track itself |
 
 Every response is a typed object with snake_case attributes, so your editor
-completes `race.start_at`, `runner.racing.barrier` and `quote.source.id`.
-Closed vocabularies are `Literal` types: `race.status == "resulted"` is a type
-error because the public word is `"final"`.
+completes `race.scheduled_start_at`, `runner.racing.barrier`, and
+`quote.source_id`. Closed vocabularies are `Literal` types:
+`race.status == "resulted"` is a type error because the public word is `"final"`.
 
 ## Common tasks
 
@@ -69,7 +70,7 @@ error because the public word is `"final"`.
 ```python
 races = client.events.list(sport="thoroughbred", country="au", limit=20)
 for race in races:
-    print(race.start_at, race.name, race.status)
+    print(race.scheduled_start_at, race.name, race.status)
 
 open_now = client.events.list(sport=["thoroughbred", "greyhound"], status=["open", "in_progress"])
 ```
@@ -83,118 +84,107 @@ With no time window you get races from a few minutes ago onwards. Pass
 card = client.events.snapshot(race.id)
 
 runner = card.entrants[0]
-card.best_price(runner)              # highest win price across sources
+card.best_price(runner)              # highest tradable win price across sources
 card.price(runner, "sportsbet")      # one source
-card.quotes(runner, market="place")  # every priced place quote
+card.quotes(runner, market="place")  # every tradable place quote
 ```
 
-Scratched runners carry `runner.racing.scratched_at` and the late-scratching
-`runner.racing.deduction`. Exchange quotes carry `quote.exchange` with back and
-lay ladders and the Betfair `market_id` / `selection_id`.
+Quotes carry `kind` (`"fixed"`, `"tote"`, or `"exchange"`) and have no synthetic
+ID — every quote's natural key is `quote.natural_key`
+(`(event_id, market, entrant_id or outcome_key, source_id)`). Fixed and tote
+quotes populate `quote.price` **only** when `state == "available"` and
+`confirmation == "confirmed"`; retained non-tradable prices live in
+`quote.last_price`. Scratched runners carry `runner.racing.scratched_at` and the
+late-scratching / UK Rule 4 `runner.racing.deduction`. Static race/runner
+enrichment is opt-in via `include="enrichment"` on `event.enrichment` and
+`entrant.enrichment`.
 
-### Betfair results and price history (API 2.7)
+### Betfair results, tuple ladders, and price history (API 2.11)
 
-Current odds omit closed markets. Use REST with `include="history"` after settlement:
+Exchange quotes carry `quote.exchange` (`ExchangeRunner`) with `(price, size)`
+tuple ladders in `back` and `lay`, runner `matched` in major units of
+`coverage.exchange.currency`, and grouped `sp` (`actual`, `near`, `far`, `back`,
+`lay`). Convenience properties `quote.best_back`, `quote.best_back_size`,
+`quote.best_lay`, `quote.best_lay_size`, and `quote.last_traded` read top-of-book
+with zero extra wire fields. Market-level Betfair metadata (`market_id`,
+`status`, `in_play`, `currency`, `matched`, `bsp_market`, `bsp_reconciled`,
+etc.) lives once per market on `coverage.exchange` (`ExchangeMarket`).
+
+Use REST with `include="history"` (or `include="settled"`) after settlement:
 
 ```python
 for row in client.odds.iter(event=race.id, source="betfair", include="history"):
     book = row.exchange
     if book is not None:
-        print(row.entrant_id, row.key, book.starting_price, book.matched, book.market_matched)
+        print(row.entrant_id, row.market, book.sp.actual if book.sp else None, book.matched)
         print(book.back_history, book.lay_history, book.last_history)
 ```
 
-Each win or place market has its own BSP. `near_starting_price` and
-`far_starting_price` are projections. Matched totals are in GBP minor units
-(`amount_cents`); count `market_matched` once per market. Missing totals are
-`None`, including some races settled before 7 December 2026. Ladder sizes in
-`back` and `lay` are unmatched offers.
-
-Use the explicit histories above for charts. The legacy `row.history` selects
-back for win and lay for place. A zero in `last_history` clears the last trade.
-Stream replay covers at most 30 minutes. Start a fresh REST snapshot after expiry.
+Stream replay covers up to 30 minutes (`resync` or `409 cursor_expired` may
+arrive sooner under peak load). Start a fresh REST snapshot after expiry.
 
 For bookmaker links and Apollo race IDs, read `client.events.retrieve(race.id).links`.
 Each link has a `source_id`, optional `url` and a list of `native_ids`.
 
-### Compact comparisons and recent form (API 2.4)
+### Compact comparisons and recent form
 
 ```python
-card = client.events.snapshot(
-    race.id, view="summary", source_kind="bookmaker", key=["win", "place"], max_age=120
+summary = client.events.summary(
+    race.id, source_kind="bookmaker", market=["win", "place"], max_age=120
 )
-for runner in card.summary:
+for runner in summary.summary:
     for price in runner.prices:
-        print(runner.name, price.key, price.best, price.median, price.source_count)
-        print([source.name for source in price.best_sources])  # includes ties
+        print(runner.name, price.market, price.kind, price.best, price.median, price.source_count)
+        print(price.best_source_ids)  # sorted source IDs including ties
 
 form = client.competitors.form(competitor_id, limit=10)
 for run in form:
-    print(run.start_at, run.venue, run.distance_meters, run.finish, run.field_size)
+    print(run.scheduled_start_at, run.venue, run.distance_meters, run.finish, run.field_size)
 # Or walk the retained history, newest first:
 for run in client.competitors.iter_form(competitor_id):
     print(run.event_id, run.finish)
 ```
 
-These methods also exist on `AsyncBetwatch`. Form contains only known, entitled
-past starts, not a complete career record. Missing official starting prices,
-margins and other facts are `None`; do not substitute zero or last bookmaker odds.
+`events.summary()` (`GET /v2/events/{id}/summary`) returns compact per-selection
+comparisons without minting a stream cursor; pass `max_age=0` to disable the age
+filter. `events.snapshot()` (`GET /v2/events/{id}/snapshot`) always returns a
+streamable `EventSnapshot` with a non-nullable `stream` continuation.
 
-Summary groups keep source kinds and place terms separate. Only available,
-confirmed quotes checked within `max_age` seconds qualify (default 120); an empty
-group means no eligible offer. Summary cards contain no raw odds and cannot be
-passed to `follow()`. Full snapshots with `max_age`, `source_kind` or `depth="top"`
-also omit a continuation. Use the ordinary full snapshot for streaming.
-
-On full cards, `quotes()` / `best_price()` exclude unavailable and explicitly
-unconfirmed rows (older APIs without `confirmation` remain compatible). Use
-`quote.checked_at` for the latest successful source-product check, not
-`observed_at`, which can remain old when a price is unchanged. SSE does not emit
-every poll; its timestamps are not polling heartbeats. Use REST `max_age` for a
-point-in-time freshness check. Exchange rows expose `best_back`, `best_lay` and
-`last`; use `depth="top"` when full ladders are unnecessary.
-
-`client.odds.retrieve(odds_id, include="history")` returns history too. Fixed-odds
-`first_recorded` / `last_recorded` are retained samples, **not official opening or
-starting prices**; legacy history may be incomplete. Settled history is not an
-available offer. `events.retrieve(..., include="racing", pool=["win", "place"])`
-limits dividend pools. `meetings.retrieve(..., include="events")` attaches races;
-`sources.list(event=race.id)` provides race-specific observed activity.
-
-**Migration:** keep identical filters when reusing list cursors. Unsupported
-endpoint filters and `include` values now fail with 422 instead of being ignored.
-Check `snapshot.stream` before following a compact read. Prefer
-`result.changed_at` for result changes; it is absent on legacy results without a
-trustworthy clock. `scheduled_start_at` names the schedule; `actual_start_at`
-requires source evidence and is not inferred when the scheduled time passes.
+For single-quote REST lookups, filter `client.odds.list()` by natural key:
+`client.odds.list(event=race.id, market="win", entrant=runner.id, source="sportsbet", include="settled")`.
+Pagination accepts `after`/`before` both alone and with identical filters.
+Use `include="enrichment"` (with optional `pool=["win", "place"]` for dividends)
+and `include="firstFull"` when you want historical first-full book cards on REST.
 
 ### Is a source's card fully priced?
 
-With `include="coverage"` (or on any scope snapshot, and on the stream's
-`coverage` frames) each source's coverage row carries a `book`:
+With `include="coverage"` (or on any snapshot and on the stream's `coverage`
+frames), each source's coverage row carries a `book`, plus optional `each_way`,
+`terms` (`bog`, `nrnb`, `extra_places`, `sp_available`), and `exchange`:
 
 ```python
+card = client.events.snapshot(race.id, include="firstFull")
 for row in card.coverage:
     book = row.book
     if book is None:
         continue
-    print(row.source_id, row.key, book.status, f"{book.priced}/{book.active}")
-    if book.first_full:                  # the first full card, kept forever
+    print(row.source_id, row.market, book.status, f"{book.priced}/{book.active}")
+    if book.first_full:                  # opt-in on REST; emitted once on SSE
         print(book.full_at, {p.entrant_id: p.price for p in book.first_full})
 ```
 
 - `book.status` is `"unpriced"`, `"partial"` or `"full"`
   (`CoverageBookStatuses.FULL`).
-- `book.active` counts runners that are not scratched, not a vacant box and
-  not a reserve without a box; `book.priced` counts those with a current price.
-- `book.full_at` is when the book first became full, and `book.first_full` is
-  every active runner's price at that moment. Both are set once; a later
-  scratching or suspension does not move them.
+- `book.first_full` is omitted by default on REST (`include="firstFull"` opts in)
+  and emitted once on SSE when `full_at` first appears. `card.apply(frame)`
+  preserves already-captured `first_full` across subsequent `CoverageFrame` updates.
 
 ### Live prices
 
 Take a snapshot, then follow it. The snapshot carries the exact stream position
-it was read at, so nothing that changes in between is missed:
+it was read at, so nothing that changes in between is missed. SDK streams
+default to `depth="top"` (top-of-book exchange offers); pass `depth="full"` for
+complete Betfair ladders:
 
 ```python
 from betwatch import OddsFrame
@@ -203,11 +193,13 @@ card = client.events.snapshot(race.id)
 with client.follow(card) as live:
     for frame in live:
         if isinstance(frame, OddsFrame):
-            print(frame.data.source.id, frame.data.entrant_id, frame.data.price)
+            print(frame.data.source_id, frame.data.selection, frame.data.price or frame.data.best_back)
 ```
 
 To keep the card itself current, apply each frame to it.
-`card.apply(frame)` returns True only when something actually changed:
+`card.apply(frame)` enforces monotonic `rev` fencing against stale replay
+frames, preserves `entrant.enrichment` and `coverage.book.first_full`, handles
+`MarketFrame`, and applies domain-aware `event.status` folding:
 
 ```python
 with client.follow(card) as live:
@@ -220,14 +212,16 @@ with client.follow(card) as live:
 a fresh snapshot by itself if the server ever asks for one. Pass `on_resync=`
 to be notified with the replacement `EventSnapshot` whenever that happens.
 
-### Live results, frame filters, and `zstd` compression (API 2.8–2.9)
+### Live results, frame filters, and `zstd` compression
 
-Stream `event` frames carry `frame.data.result` (`EventResult`) when placings
-arrive or change; `card.apply(frame)` replaces `card.event.result` when
-present and preserves the existing result on status-only frames.
+Stream `event` frames carry `scheduled_start_at`, `actual_start_at`, and
+`result` (`EventResult`) when placings arrive or change; `card.apply(frame)`
+replaces `card.event.result` when present and preserves the existing result on
+status-only frames.
 
 To receive only a subset of data frames (without receiving odds ticks, for
-example), pass `frames=` to `stream()`, `follow()`, or `watch()`:
+example), pass `frames=` (`"event"`, `"market"`, `"entrant"`, `"odds"`,
+`"coverage"`) to `stream()`, `follow()`, or `watch()`:
 
 ```python
 with client.stream(scope, frames=("event", "entrant")) as live:
@@ -251,14 +245,14 @@ the fastest way to stay current. Polling costs quota on every call.
 ```python
 from betwatch import RacingScope
 
-scope = RacingScope(sport="thoroughbred", country="au", key="win")
+scope = RacingScope(sport="thoroughbred", country="au", market="win")
 snap = client.snapshot(scope, limit=10)    # first page of races, plus their prices
 with client.follow(snap) as live:          # live within seconds
     page = snap
     while page.next:                       # read the rest of the day while streaming
         page = client.snapshot_page(after=page.next)
     for frame in live:
-        ...
+        snap.apply(frame)
 ```
 
 Every page shares the first page's stream position, so races you read later

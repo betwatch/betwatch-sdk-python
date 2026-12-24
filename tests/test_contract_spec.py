@@ -310,8 +310,8 @@ def test_snapshot_forwards_include_history(spec: dict[str, Any]) -> None:
                 200,
                 content=b'{"stream":{"cursor":"cur_1","event":["evt_1"],"source":[]},'
                 b'"event":{"id":"evt_1","sport":"thoroughbred","name":"R1",'
-                b'"startAt":"2026-08-15T04:00:00Z","status":"open"},"entrants":[],'
-                b'"odds":[],"coverage":[]}',
+                b'"scheduledStartAt":"2026-08-15T04:00:00Z","status":"open"},"entrants":[],'
+                b'"markets":[],"odds":[],"coverage":[]}',
             )
 
         def close(self) -> None:
@@ -332,10 +332,10 @@ def test_odds_history_decodes_when_requested() -> None:
     from betwatch.types.odds import Odds
 
     odds = decode_model(
-        "/v2/odds/odd_1.a",
-        b'{"id":"odd_1.a","eventId":"evt_1","key":"win",'
-        b'"source":{"id":"sportsbet","name":"Sportsbet","kind":"bookmaker"},'
-        b'"state":"available","price":3.4,"history":['
+        "/v2/odds",
+        b'{"eventId":"evt_1","market":"win","entrantId":"ent_1",'
+        b'"sourceId":"sportsbet","kind":"fixed",'
+        b'"state":"available","confirmation":"confirmed","price":3.4,"history":['
         b'{"price":4.0,"updatedAt":"2026-08-17T03:00:00Z"},'
         b'{"price":3.4,"updatedAt":"2026-08-17T04:00:00Z"}]}',
         Odds,
@@ -459,14 +459,15 @@ def test_a_failure_that_never_reached_the_api_says_so() -> None:
 
 
 def test_scope_snapshot_carries_state_and_the_handoff(spec: dict[str, Any]) -> None:
-    """One call must return the card, the prices, and the cursor to follow them."""
+    """One call must return the card, markets, prices, coverage, and the cursor to follow them."""
     ref = spec["paths"]["/events/snapshot"]["get"]["responses"]["200"]["content"][
         "application/json"
     ]["schema"]["$ref"].split("/")[-1]
     schema = spec["components"]["schemas"][ref]
-    assert {"events", "entrants", "odds", "coverage", "stream"} <= set(schema["required"]), (
+    assert {"events", "markets", "odds", "coverage", "stream"} <= set(schema["required"]), (
         "a bootstrap missing prices is what made watch_scope wrong"
     )
+    assert {"entrants", "participants"} <= set(schema["properties"])
 
 
 def test_sdk_reads_every_filter_the_continuation_carries(spec: dict[str, Any]) -> None:
@@ -478,6 +479,7 @@ def test_sdk_reads_every_filter_the_continuation_carries(spec: dict[str, Any]) -
     declared.discard("$schema")
     declared.discard("cursor")  # passed separately, not as a filter
     declared.discard("url")  # the same cursor and filters, pre-encoded as a request
+    declared.discard("depth")  # handled separately as stream presentation depth
 
     scope = _continuation_scope(StreamContinuation(cursor="cur_1"))
     replayed = set(scope._stream_filters())

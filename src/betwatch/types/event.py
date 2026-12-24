@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from datetime import datetime
 
-import msgspec
-
 from .common import Model, Money
 from .coverage import Coverage
 from .enums import (
     LIVE_EVENT_STATUSES,
+    RACING_SPORTS,
     DividendPool,
     EventStatus,
+    ParticipantModel,
     ResultState,
     Sport,
     Surface,
@@ -50,17 +50,43 @@ class EventResult(Model):
 
 
 class EventRacing(Model):
+    """Core race metadata (populated on racing events)."""
+
     race_number: int = 0
     distance_meters: int | None = None
     track_condition: str | None = None
     rail_position: str | None = None
     weather: str | None = None
     class_conditions: str | None = None
+
+
+class EventEnrichment(Model):
+    """Static race enrichment attached only with `include="enrichment"` on REST."""
+
     race_class: str | None = None
     surface: Surface | None = None
     places_paid: int | None = None
     prize_money: Money | None = None
     dividends: list[Dividend] = []
+
+
+class CompetitionRef(Model):
+    """Competition metadata for a sports fixture."""
+
+    id: str
+    key: str
+    name: str
+    region: str | None = None
+
+
+class EventFixture(Model):
+    """Fixture metadata (populated on sports events)."""
+
+    participant_model: ParticipantModel
+    competition: CompetitionRef
+    home_id: str | None = None
+    away_id: str | None = None
+    competitor_ids: list[str] = []
 
 
 class EventLink(Model):
@@ -73,13 +99,14 @@ class Event(Model):
     id: str
     sport: Sport
     name: str
-    start_at: datetime
+    scheduled_start_at: datetime
     status: EventStatus
-    scheduled_start_at: datetime | None = None
     actual_start_at: datetime | None = None
     venue_id: str | None = None
     meeting_id: str | None = None
-    racing: EventRacing = msgspec.field(default_factory=EventRacing)
+    racing: EventRacing | None = None
+    fixture: EventFixture | None = None
+    enrichment: EventEnrichment | None = None
     result: EventResult | None = None
     coverage: list[Coverage] | None = None
     updated_at: datetime | None = None
@@ -93,6 +120,15 @@ class Event(Model):
     @property
     def is_final(self) -> bool:
         return self.status == "final"
+
+    @property
+    def is_racing(self) -> bool:
+        """True for racing events; False for sports fixtures."""
+        if self.racing is not None:
+            return True
+        if self.fixture is not None:
+            return False
+        return self.sport in RACING_SPORTS
 
     def has_status(self, status: EventStatus) -> bool:
         """Typed compare. `event.has_status("resulted")` is a type error."""

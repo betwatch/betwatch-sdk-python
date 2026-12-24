@@ -31,6 +31,7 @@ from betwatch import (
     CoverageFrame,
     EntrantFrame,
     EventFrame,
+    MarketFrame,
     OddsFrame,
     OddsSetFrame,
     RacingScope,
@@ -159,16 +160,21 @@ def main(argv: list[str] | None = None) -> None:
                                 print(
                                     ts,
                                     "odds",
-                                    q.source.id,
-                                    q.price,
+                                    q.source_id,
+                                    q.price if q.price is not None else q.best_back,
                                     q.event_id,
-                                    q.entrant_id,
+                                    q.selection,
                                     flush=True,
                                 )
                         elif args.verbose or changes.changed(frame):
                             if isinstance(frame, EventFrame):
                                 ev = frame.data
-                                print(ts, "event", ev.id, ev.status, ev.start_at, flush=True)
+                                print(
+                                    ts, "event", ev.id, ev.status, ev.scheduled_start_at, flush=True
+                                )
+                            elif isinstance(frame, MarketFrame):
+                                m = frame.data
+                                print(ts, "market", m.event_id, m.market, m.state, flush=True)
                             elif isinstance(frame, EntrantFrame):
                                 runner = frame.data
                                 mark = "scr" if runner.scratched else runner.entry_state
@@ -188,7 +194,7 @@ def main(argv: list[str] | None = None) -> None:
                                     "coverage",
                                     c.source_id,
                                     c.event_id,
-                                    c.key,
+                                    c.market,
                                     c.state,
                                     c.book.status if c.book else "uncounted",
                                     flush=True,

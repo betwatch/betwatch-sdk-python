@@ -180,7 +180,7 @@ class EventList(OptionList):
         options: list[Option | None] = []
         last_bucket = ""
         for event in visible:
-            bucket = date_bucket(event.start_at, now)
+            bucket = date_bucket(event.scheduled_start_at, now)
             if bucket != last_bucket:
                 if options:
                     options.append(None)
@@ -215,7 +215,7 @@ class EventList(OptionList):
         number = race_number(event)
         race = f"R{number}" if number else "R-"
         track = track_name(event, self.venues)
-        clock = format_clock(event.start_at)
+        clock = format_clock(event.scheduled_start_at)
         label = status_label(event, now)
         style = status_style(event, now)
         selected = event.id == self.active_id
@@ -528,16 +528,16 @@ class BetwatchApp(App[None]):
         event = card.event
         now = utcnow()
         bits = [event_title(event, self.venues)]
-        if event.racing.distance_meters:
+        if event.racing and event.racing.distance_meters:
             bits.append(f"{event.racing.distance_meters}m")
-        if event.racing.track_condition:
+        if event.racing and event.racing.track_condition:
             bits.append(event.racing.track_condition)
-        if event.racing.race_class:
-            bits.append(event.racing.race_class)
+        if event.enrichment and event.enrichment.race_class:
+            bits.append(event.enrichment.race_class)
         bits.append(event.status)
-        bits.append(format_clock(event.start_at))
+        bits.append(format_clock(event.scheduled_start_at))
         if event.is_open:
-            bits.append(format_ttj(event.start_at, now))
+            bits.append(format_ttj(event.scheduled_start_at, now))
         runners = sum(1 for row in card.entrants if not row.scratched and not row.vacant)
         bits.append(f"{runners} runners")
         return Text("  ·  ".join(bits), style="#c9b27c")
@@ -635,7 +635,7 @@ class BetwatchApp(App[None]):
                     start_to=self._start_to,
                     after=after,
                     limit=_PAGE,
-                    include="racing",
+                    include="enrichment",
                 )
             except BetwatchError as exc:
                 if generation == self._list_gen:
@@ -794,7 +794,8 @@ class BetwatchApp(App[None]):
             StreamEvent(
                 id=event.id,
                 status=event.status,
-                start_at=event.start_at,
+                scheduled_start_at=event.scheduled_start_at,
+                actual_start_at=event.actual_start_at,
                 updated_at=event.updated_at,
             ),
         )

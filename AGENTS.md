@@ -32,7 +32,7 @@ with Betwatch() as client:
     with client.watch(race.id) as live:
         for frame in live:
             if isinstance(frame, OddsFrame):
-                print(frame.data.source.id, frame.data.price)
+                print(frame.data.source_id, frame.data.price or frame.data.best_back)
 ```
 
 If `ResyncRequired` is raised: **do not** reconnect with the old cursor. Call
@@ -49,8 +49,9 @@ and it is not charged. `watch()` does this for you.
 | Open races only | `client.events.list(..., status="open")` or `status=["open", "in_progress"]` |
 | Next open race | `races.next_open` |
 | One race card + prices | `client.events.snapshot(event_id)` then `card.quotes(runner)` / `card.best_price(runner)` / `card.price(runner, "sportsbet")` |
-| Live updates | `client.watch(event_id)` or `client.follow(snapshot)` |
-| Keep a card current | `card.apply(frame)` (O(1) upsert, True if anything changed) |
+| Compact price comparison | `client.events.summary(event_id, source_kind="bookmaker", market=["win", "place"])` |
+| Live updates | `client.watch(event_id)` or `client.follow(snapshot)` (defaults to `depth="top"`) |
+| Keep a card current | `card.apply(frame)` / `scope_snap.apply(frame)` (O(1) natural-key upsert with `rev` fencing) |
 | Pandas | `page.to_records()` / `snapshot.to_records()` then `DataFrame.from_records` |
 | Terminal grid | `fnox exec -- uv run examples/tui.py` (example only, not shipped) |
 
@@ -145,13 +146,12 @@ and when widening a response vocabulary keep its `"unknown"` member.
 
 ## Public nouns
 
-`evt_` event · `ent_` entrant · `cmp_` competitor · `mtg_` meeting · `ven_` venue ·
-`odd_` odds
+`evt_` event · `ent_` entrant · `cmp_` competitor · `cpn_` competition ·
+`mtg_` meeting · `ven_` venue
 
-Stored ids (`evt_`, `ent_`, `cmp_`, `mtg_`, `ven_`) survive an entity merge: the
-server resolves them to the surviving record and returns it as 200, never a
-redirect. Derived `odd_` ids do not — they embed their owning event, so after a
-merge the same price has a different id and the old one 404s.
-
-That is not data loss. Re-read the event and take the new ids. A `NotFoundError`
-on a derived id held across a merge is the expected answer, not a bug.
+Stored ids (`evt_`, `ent_`, `cmp_`, `cpn_`, `mtg_`, `ven_`) survive an entity
+merge: the server resolves them to the surviving record and returns it as 200,
+never a redirect. Quotes carry no synthetic `odd_` ID — every quote is keyed
+naturally by `(event_id, market, entrant_id or outcome_key, source_id)`
+(`quote.natural_key`). Single-quote lookups use
+`client.odds.list(event=..., market=..., entrant=..., source=...)`.

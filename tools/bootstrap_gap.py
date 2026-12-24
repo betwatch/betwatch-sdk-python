@@ -32,11 +32,11 @@ from time import monotonic
 from betwatch import APIConnectionError, Betwatch, Odds, RacingScope, ResyncRequired
 from betwatch.types.stream import iter_odds
 
-Key = tuple[str, str, str]
+Key = tuple[str, str, str, str]
 
 
 def _key(row: Odds) -> Key:
-    return (row.key, row.entrant_id or "", row.source.id)
+    return row.natural_key
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

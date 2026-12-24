@@ -1,3 +1,17 @@
+## [2.0.0b10](https://github.com/betwatch/betwatch-sdk-python/releases/tag/v2.0.0b10) - 2026-12-24
+
+### Features
+
+- [**breaking**] Implement unified public API `2.11.0` (`v2.11-r2`) Racing, Sports & International contract:
+  - Eliminate synthetic `odd_` IDs: `Odds` is keyed naturally by `(event_id, market, entrant_id | outcome_key, source_id)` (`quote.natural_key` / `quote.composite_key`) and removes `odds.retrieve()` in favor of `odds.list(event=..., market=..., entrant=..., source=...)`.
+  - Normalize `Odds`: replace embedded `source` object with `source_id` + `kind` (`fixed|tote|exchange`), drop `entrant_name`/`entrant_number` and duplicate top-level `best_back`/`best_lay`/`last`, separate tradable `price` from retained `last_price`, adopt `(price, size)` tuple ladders + grouped `ExchangeSP` + major-unit float `matched` on `ExchangeRunner`, and add ergonomic `.best_back`, `.best_back_size`, `.best_lay`, `.best_lay_size`, and `.last_traded` properties.
+  - Add canonical `Market` (`markets[]`) and `MarketFrame`, sports `EventFixture`/`CompetitionRef`/`CompetitorRef` (`participants[]`), UK/international `EachWayTerms`/`MarketTerms`, `ExchangeMarket` (15 hoisted Betfair fields + `currency`) on `Coverage`, and expanded `Source` (`brand`, `jurisdictions`, `currency`, `pricing_group`, `capabilities`, open `region`).
+  - Split `client.events.summary()` (`GET /v2/events/{id}/summary`, returning `EventSummary` with `best_source_ids`) from `client.events.snapshot()` (always returns non-nullable `stream`).
+  - Rename `key` filter to `market` across REST and streaming; add `outcome`, `market_kind`, `competition`, `depth="top"|"full"` (defaulting SDK streams to `depth="top"`), and `include` flags (`enrichment`, `firstFull`, `settled`, `coverage`, `history`).
+  - Drop `start_at` alias in favor of `scheduled_start_at` and `actual_start_at`; move race/runner enrichment into sibling `Event.enrichment` and `Entrant.enrichment` objects.
+  - Harden `EventSnapshot.apply()` and add `ScopeSnapshot.apply()` with monotonic `rev` fencing, `EntrantFrame` enrichment preservation, once-only `coverage.book.first_full` preservation, `MarketFrame` upserts, and domain-aware `event.status` folding (`racing` vs `fixture`).
+  - Support relaxed cursor pagination (`after`/`before` alone on `odds.list()` and `entrants.list()`).
+
 ## [2.0.0b9](https://github.com/betwatch/betwatch-sdk-python/releases/tag/v2.0.0b9) - 2026-12-15
 
 ### Features
