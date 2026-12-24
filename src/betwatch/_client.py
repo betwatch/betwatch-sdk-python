@@ -191,6 +191,19 @@ def _resolve_follow_frames(
     return requested or saved
 
 
+def _resolve_follow_depth(
+    continuation: StreamContinuation,
+    depth: OddsDepth | None,
+) -> OddsDepth:
+    if depth is not None:
+        return depth
+    if continuation.depth == "full":
+        return "full"
+    if continuation.depth == "top":
+        return "top"
+    return DEFAULT_STREAM_DEPTH
+
+
 class Stream:
     """Live `/v2/stream`. Use as a context manager.
 
@@ -1257,9 +1270,9 @@ class Betwatch:
         """
         continuation = source if isinstance(source, StreamContinuation) else source.stream
         effective_frames = _resolve_follow_frames(continuation, frames)
-        effective_depth: OddsDepth = (
-            depth if depth is not None else (continuation.depth or DEFAULT_STREAM_DEPTH)
-        )
+        effective_depth = _resolve_follow_depth(continuation, depth)
+        if effective_depth == "top" and isinstance(source, (EventSnapshot, ScopeSnapshot)):
+            source._trim_to_top_depth()
         params: dict[str, Any] = {
             "cursor": continuation.cursor,
             "snapshot": "none",
@@ -1505,9 +1518,9 @@ class AsyncBetwatch:
         """Subscribe after a snapshot or server-issued continuation."""
         continuation = source if isinstance(source, StreamContinuation) else source.stream
         effective_frames = _resolve_follow_frames(continuation, frames)
-        effective_depth: OddsDepth = (
-            depth if depth is not None else (continuation.depth or DEFAULT_STREAM_DEPTH)
-        )
+        effective_depth = _resolve_follow_depth(continuation, depth)
+        if effective_depth == "top" and isinstance(source, (EventSnapshot, ScopeSnapshot)):
+            source._trim_to_top_depth()
         params: dict[str, Any] = {
             "cursor": continuation.cursor,
             "snapshot": "none",

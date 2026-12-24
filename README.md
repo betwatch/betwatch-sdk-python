@@ -260,8 +260,9 @@ scope = RacingScope(sport="thoroughbred", country="au", market="win")
 snap = client.snapshot(scope, limit=10)    # first page of races, plus their prices
 with client.follow(snap) as live:          # live within seconds
     page = snap
-    while page.next:                       # read the rest of the day while streaming
+    while page.next:                       # read and merge the rest of the day while streaming
         page = client.snapshot_page(after=page.next)
+        snap.merge(page)
     for frame in live:
         snap.apply(frame)
 ```

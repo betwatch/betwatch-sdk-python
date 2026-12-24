@@ -1,15 +1,17 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import datetime
 from typing import Any, Self, TypeAlias
 
 import msgspec
 
+from .._compat import decode_json
 from .common import Model, to_records
 from .competitor import CompetitorRef
 from .coverage import Coverage
 from .entrant import Entrant
-from .enums import MarketKey, OddsDepth
+from .enums import MarketKey, ResponseOddsDepth
 from .event import Event
 from .market import Market
 from .odds import Odds
@@ -41,7 +43,67 @@ _SUSPEND_STATUSES = frozenset({"closed", "interim", "abandoned", "cancelled", "u
 
 
 def _is_stale_rev(incoming_rev: str | None, existing_rev: str | None) -> bool:
-    return bool(incoming_rev and existing_rev and incoming_rev <= existing_rev)
+    return bool(incoming_rev and existing_rev and incoming_rev < existing_rev)
+
+
+def _is_stale_timestamp(incoming: datetime | None, existing: datetime | None) -> bool:
+    if incoming is None or existing is None:
+        return False
+    if (incoming.tzinfo is None) != (existing.tzinfo is None):
+        return False
+    return incoming < existing
+
+
+def _entrant_eligible(entrant: Entrant) -> bool:
+    return not (entrant.scratched or entrant.vacant or entrant.omitted)
+
+
+def _entrant_by_id(owner: Any, entrant_id: str) -> Entrant | None:
+    items, _, pos = _lookup_pos(owner, "entrants", entrant_id)
+    if pos is None:
+        return None
+    return items[pos]
+
+
+def _selection_eligible(owner: Any, selection: Entrant | str | None) -> bool:
+    if selection is None:
+        return True
+    if isinstance(selection, Entrant):
+        current = _entrant_by_id(owner, selection.id) or selection
+        return _entrant_eligible(current)
+    current = _entrant_by_id(owner, selection)
+    return current is None or _entrant_eligible(current)
+
+
+def _quote_entrant_eligible(owner: Any, quote: Odds) -> bool:
+    if quote.entrant_id is None:
+        return True
+    current = _entrant_by_id(owner, quote.entrant_id)
+    return current is None or _entrant_eligible(current)
+
+
+def _trim_odds_to_top(quote: Odds) -> Odds:
+    ex = quote.exchange
+    if ex is None:
+        return quote
+    sp = ex.sp
+    new_sp = (
+        msgspec.structs.replace(sp, back=[], lay=[])
+        if sp is not None and (sp.back or sp.lay)
+        else sp
+    )
+    if len(ex.back) <= 1 and len(ex.lay) <= 1 and not ex.traded and new_sp is sp:
+        return quote
+    return msgspec.structs.replace(
+        quote,
+        exchange=msgspec.structs.replace(
+            ex,
+            back=ex.back[:1],
+            lay=ex.lay[:1],
+            traded=[],
+            sp=new_sp,
+        ),
+    )
 
 
 def _quote_allowed_by_event(quote: Odds, event: Event) -> bool:
@@ -69,50 +131,52 @@ def _is_tradable_quote(quote: Odds, event: Event) -> bool:
 
 
 def _fold_quote_for_event(quote: Odds, event: Event) -> Odds:
-    if quote.status != "open":
+    if quote.status in ("withdrawn", "settled"):
         return quote
     status = event.status
     if status == "in_progress":
         if not event.is_racing or quote.kind == "exchange":
             return quote
-        if quote.price is not None:
+        if quote.status == "open" or quote.price is not None:
+            last_price = quote.price if quote.price is not None else quote.last_price
             return msgspec.structs.replace(
-                quote, status="suspended", price=None, last_price=quote.price
+                quote, status="suspended", price=None, last_price=last_price
             )
-        return msgspec.structs.replace(quote, status="suspended")
+        return quote
     if status in _SUSPEND_STATUSES:
+        if quote.status not in ("open", "suspended"):
+            return quote
         if quote.kind == "exchange" or quote.exchange is not None:
             ex = (
                 msgspec.structs.replace(quote.exchange, back=[], lay=[])
-                if quote.exchange is not None
-                else None
+                if quote.exchange is not None and (quote.exchange.back or quote.exchange.lay)
+                else quote.exchange
             )
-            return msgspec.structs.replace(quote, status="suspended", exchange=ex)
-        if quote.price is not None:
-            return msgspec.structs.replace(
-                quote, status="suspended", price=None, last_price=quote.price
-            )
-        return msgspec.structs.replace(quote, status="suspended")
+            if quote.status == "suspended" and quote.price is None and ex is quote.exchange:
+                return quote
+            return msgspec.structs.replace(quote, status="suspended", price=None, exchange=ex)
+        if quote.status == "suspended" and quote.price is None:
+            return quote
+        last_price = quote.price if quote.price is not None else quote.last_price
+        return msgspec.structs.replace(quote, status="suspended", price=None, last_price=last_price)
     if status == "final":
+        if quote.status not in ("open", "suspended"):
+            return quote
         if quote.kind == "exchange" or quote.exchange is not None:
             ex = (
                 msgspec.structs.replace(quote.exchange, back=[], lay=[])
-                if quote.exchange is not None
-                else None
+                if quote.exchange is not None and (quote.exchange.back or quote.exchange.lay)
+                else quote.exchange
             )
-            return msgspec.structs.replace(quote, status="settled", exchange=ex)
-        if quote.price is not None:
-            return msgspec.structs.replace(
-                quote,
-                status="settled",
-                price=None,
-                last_price=quote.price,
-            )
-        return msgspec.structs.replace(quote, status="settled")
+            return msgspec.structs.replace(quote, status="settled", price=None, exchange=ex)
+        last_price = quote.price if quote.price is not None else quote.last_price
+        return msgspec.structs.replace(quote, status="settled", price=None, last_price=last_price)
     return quote
 
 
 def _patch_event(event: Event, patch: StreamEvent) -> Event | None:
+    if _is_stale_timestamp(patch.updated_at, event.updated_at):
+        return None
     updates: dict[str, Any] = {}
     if patch.status != event.status:
         updates["status"] = patch.status
@@ -130,6 +194,21 @@ def _patch_event(event: Event, patch: StreamEvent) -> Event | None:
     if not updates:
         return None
     return msgspec.structs.replace(event, **updates)
+
+
+def _upsert_event(owner: Any, row: Event) -> bool:
+    items, index, pos = _lookup_pos(owner, "events", row.id)
+    if pos is None:
+        index[row.id] = len(items)
+        items.append(row)
+        return True
+    existing: Event = items[pos]
+    if _is_stale_timestamp(row.updated_at, existing.updated_at):
+        return False
+    if existing == row:
+        return False
+    items[pos] = row
+    return True
 
 
 def _key(item: Any, attr: str) -> Any:
@@ -174,11 +253,15 @@ def _upsert_entrant(owner: Any, row: Entrant) -> bool:
         items.append(row)
         return True
     existing: Entrant = items[pos]
+    if _is_stale_timestamp(row.updated_at, existing.updated_at):
+        return False
     updates: dict[str, Any] = {}
     if row.profile is None and existing.profile is not None:
         updates["profile"] = existing.profile
     if row.notes is None and existing.notes is not None:
         updates["notes"] = existing.notes
+    if row.updated_at is None and existing.updated_at is not None:
+        updates["updated_at"] = existing.updated_at
     if updates:
         row = msgspec.structs.replace(row, **updates)
     if existing == row:
@@ -197,16 +280,18 @@ def _upsert_coverage(owner: Any, row: Coverage) -> bool:
     existing: Coverage = items[pos]
     if _is_stale_rev(row.rev, existing.rev):
         return False
+    updates: dict[str, Any] = {}
     if (
         existing.book is not None
         and existing.book.first_full is not None
         and row.book is not None
         and row.book.first_full is None
     ):
-        row = msgspec.structs.replace(
-            row,
-            book=msgspec.structs.replace(row.book, first_full=existing.book.first_full),
-        )
+        updates["book"] = msgspec.structs.replace(row.book, first_full=existing.book.first_full)
+    if row.exchange is None and existing.exchange is not None:
+        updates["exchange"] = existing.exchange
+    if updates:
+        row = msgspec.structs.replace(row, **updates)
     if existing == row:
         return False
     items[pos] = row
@@ -302,11 +387,24 @@ class _IndexedOddsMixin:
             out.append(quote)
         return out
 
-    def _upsert_odds_row(self, row: Odds) -> bool:
+    def _trim_to_top_depth(self) -> None:
+        items = self.odds
+        for i, quote in enumerate(items):
+            trimmed = _trim_odds_to_top(quote)
+            if trimmed is not quote:
+                items[i] = trimmed
+        _cache(self)["_depth"] = "top"
+
+    def _upsert_odds_row(self, row: Odds, *, event: Event | None = None) -> bool:
         items = self.odds
         d = _cache(self)
-        tombstone_revs: dict[OddsKey, str] = d.setdefault("_tombstone_revs", {})
+        withdrawn_revs: dict[OddsKey, str] = d.setdefault("_withdrawn_revs", {})
         key = row.natural_key
+        if row.status != "withdrawn":
+            if event is not None:
+                row = _fold_quote_for_event(row, event)
+            if d.get("_depth") == "top":
+                row = _trim_odds_to_top(row)
         primary: dict[OddsKey, int] | None = d.get("odds")
         if primary is not None and d.get("_odds_list") is items:
             pos = primary.get(key)
@@ -318,7 +416,7 @@ class _IndexedOddsMixin:
                     if old == row:
                         return False
                     items[pos] = row
-                    tombstone_revs.pop(key, None)
+                    withdrawn_revs.pop(key, None)
                     return True
         primary, by_em = self._odds_indexes()
         pos = primary.get(key)
@@ -328,9 +426,9 @@ class _IndexedOddsMixin:
 
         if row.status == "withdrawn":
             if pos is None:
-                tomb_rev = tombstone_revs.get(key)
+                tomb_rev = withdrawn_revs.get(key)
                 if row.rev and not _is_stale_rev(row.rev, tomb_rev):
-                    tombstone_revs[key] = row.rev
+                    withdrawn_revs[key] = row.rev
                 return False
             old = items[pos]
             if _is_stale_rev(row.rev, old.rev):
@@ -349,14 +447,15 @@ class _IndexedOddsMixin:
                     pass
                 if not old_bucket:
                     del by_em[bucket_key]
-            if row.rev:
-                tombstone_revs[key] = row.rev
+            tomb_rev = row.rev or old.rev
+            if tomb_rev:
+                withdrawn_revs[key] = tomb_rev
             self._stamp_odds_meta(items)
             return True
 
         if pos is None:
-            tomb_rev = tombstone_revs.get(key)
-            if _is_stale_rev(row.rev, tomb_rev):
+            tomb_rev = withdrawn_revs.get(key)
+            if tomb_rev is not None and (row.rev is None or row.rev <= tomb_rev):
                 return False
             primary[key] = len(items)
             items.append(row)
@@ -366,7 +465,7 @@ class _IndexedOddsMixin:
                 by_em[bucket_key] = [key]
             else:
                 bucket.append(key)
-            tombstone_revs.pop(key, None)
+            withdrawn_revs.pop(key, None)
             self._stamp_odds_meta(items)
             return True
 
@@ -376,7 +475,7 @@ class _IndexedOddsMixin:
         if old == row:
             return False
         items[pos] = row
-        tombstone_revs.pop(key, None)
+        withdrawn_revs.pop(key, None)
         self._stamp_odds_meta(items)
         return True
 
@@ -421,7 +520,7 @@ class StreamContinuation(Model):
     entrant: list[str] = []
     start_from: str | None = None
     start_to: str | None = None
-    depth: OddsDepth | None = None
+    depth: ResponseOddsDepth | None = None
     frames: list[str] = []
     url: str | None = None
 
@@ -432,7 +531,7 @@ class StreamContinuation(Model):
     @classmethod
     def from_json(cls, value: bytes | str) -> Self:
         """Restore a continuation persisted with :meth:`to_json`."""
-        return msgspec.json.decode(value, type=cls)
+        return decode_json(value, cls)
 
 
 class ScopeSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
@@ -469,6 +568,23 @@ class ScopeSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
             return None
         return items[pos]
 
+    def merge(self, other: ScopeSnapshot) -> Self:
+        """Merge another snapshot page (from `client.snapshot_page()`) into this scope."""
+        for ev in other.events:
+            _upsert_event(self, ev)
+        for ent in other.entrants:
+            _upsert_entrant(self, ent)
+        for participant in other.participants:
+            _upsert(self, "participants", participant, participant.id)
+        for mkt in other.markets:
+            _upsert(self, "markets", mkt, (mkt.event_id, mkt.market))
+        for quote in other.odds:
+            self._upsert_odds_row(quote, event=self._event_by_id(quote.event_id))
+        for cov in other.coverage:
+            _upsert_coverage(self, cov)
+        self.next = other.next
+        return self
+
     def quotes(
         self,
         event: Event | str,
@@ -478,8 +594,10 @@ class ScopeSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
         source: str | None = None,
     ) -> list[Odds]:
         """Available, confirmed, domain-aware quotes for one event in this scope."""
+        if selection is not None and not _selection_eligible(self, selection):
+            return []
         event_id = event.id if isinstance(event, Event) else event
-        ev = event if isinstance(event, Event) else self._event_by_id(event_id)
+        ev = self._event_by_id(event_id) or (event if isinstance(event, Event) else None)
         sel = selection.id if isinstance(selection, Entrant) else selection
         candidates = self._bucket_quotes_for(event_id, sel, market) if sel else self.odds
         out: list[Odds] = []
@@ -489,6 +607,8 @@ class ScopeSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
             if not sel and quote.market != market:
                 continue
             if source and quote.source_id != source:
+                continue
+            if not _quote_entrant_eligible(self, quote):
                 continue
             if ev is not None:
                 if not _is_tradable_quote(quote, ev):
@@ -507,11 +627,14 @@ class ScopeSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
     def apply(self, frame: StreamFrame) -> bool:
         """Merge one live frame into this scope snapshot. Returns True if anything changed."""
         if isinstance(frame, OddsFrame):
-            return self._upsert_odds_row(frame.data)
+            row = frame.data
+            return self._upsert_odds_row(row, event=self._event_by_id(row.event_id))
         if isinstance(frame, OddsSetFrame):
             changed = False
             for row in frame.data.items:
-                changed = self._upsert_odds_row(row) or changed
+                changed = (
+                    self._upsert_odds_row(row, event=self._event_by_id(row.event_id)) or changed
+                )
             return changed
         if isinstance(frame, MarketFrame):
             row = frame.data
@@ -578,6 +701,8 @@ class EventSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
 
         For an age-bounded comparison use `client.events.summary(event_id)`.
         """
+        if entrant is not None and not _selection_eligible(self, entrant):
+            return []
         selection = entrant.id if isinstance(entrant, Entrant) else entrant
         candidates = (
             self._bucket_quotes_for(self.event.id, selection, market) if selection else self.odds
@@ -588,15 +713,21 @@ class EventSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
                 continue
             if source and quote.source_id != source:
                 continue
+            if not _quote_entrant_eligible(self, quote):
+                continue
             if not _is_tradable_quote(quote, self.event):
                 continue
             out.append(quote)
         return out
 
     def best_price(self, entrant: Entrant | str, *, market: MarketKey = "win") -> float | None:
+        if not _selection_eligible(self, entrant):
+            return None
         selection = entrant.id if isinstance(entrant, Entrant) else entrant
         best: float | None = None
         for quote in self._bucket_quotes_for(self.event.id, selection, market):
+            if not _quote_entrant_eligible(self, quote):
+                continue
             if not _is_tradable_quote(quote, self.event):
                 continue
             price = _tradable_price(quote)
@@ -605,9 +736,13 @@ class EventSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
         return best
 
     def lowest_price(self, entrant: Entrant | str, *, market: MarketKey = "win") -> float | None:
+        if not _selection_eligible(self, entrant):
+            return None
         selection = entrant.id if isinstance(entrant, Entrant) else entrant
         lowest: float | None = None
         for quote in self._bucket_quotes_for(self.event.id, selection, market):
+            if not _quote_entrant_eligible(self, quote):
+                continue
             if not _is_tradable_quote(quote, self.event):
                 continue
             price = _tradable_price(quote)
@@ -618,9 +753,13 @@ class EventSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
     def price(
         self, entrant: Entrant | str, source: str, *, market: MarketKey = "win"
     ) -> float | None:
+        if not _selection_eligible(self, entrant):
+            return None
         selection = entrant.id if isinstance(entrant, Entrant) else entrant
         for quote in self._bucket_quotes_for(self.event.id, selection, market):
             if quote.source_id != source:
+                continue
+            if not _quote_entrant_eligible(self, quote):
                 continue
             if not _is_tradable_quote(quote, self.event):
                 continue
@@ -631,23 +770,28 @@ class EventSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
         """Merge one live frame into this card. Returns True if it changed anything.
 
         - `OddsFrame` / `OddsSetFrame`: upserted by natural 4-tuple key with
-          monotonic `rev` fencing (`frame.rev <= current.rev` ignored);
-          `withdrawn` tombstones remove the quote.
+          monotonic `rev` fencing (`frame.rev < current.rev` ignored; equal-rev
+          updates accepted), event-status folding, and `withdrawn` tombstone
+          revision guards preventing resurrection by stale frames.
         - `CoverageFrame`: upserted by `(event_id, market, source_id)` with
-          monotonic `rev` fencing and once-only `book.first_full` preservation.
+          monotonic `rev` fencing and preservation of `book.first_full` and
+          `exchange` metadata when omitted.
         - `MarketFrame`: upserted by `(event_id, market)`.
-        - `EntrantFrame`: upserted by `id`, preserving `profile` and `notes`.
+        - `EntrantFrame`: upserted by `id` with `updated_at` freshness guard,
+          preserving `profile` and `notes`.
         - `EventFrame`: updates `status`, `scheduled_start_at`, `actual_start_at`,
-          `result`, `updated_at`, and folds held quote states according to event
-          domain (`racing` vs `fixture`).
+          `result`, `updated_at` (guarded by `updated_at`), and folds held quote
+          states according to event domain (`racing` vs `fixture`).
         """
         if isinstance(frame, OddsFrame):
-            return frame.data.event_id == self.event.id and self._upsert_odds_row(frame.data)
+            return frame.data.event_id == self.event.id and self._upsert_odds_row(
+                frame.data, event=self.event
+            )
         if isinstance(frame, OddsSetFrame):
             changed = False
             for row in frame.data.items:
                 if row.event_id == self.event.id:
-                    changed = self._upsert_odds_row(row) or changed
+                    changed = self._upsert_odds_row(row, event=self.event) or changed
             return changed
         if isinstance(frame, MarketFrame):
             row = frame.data

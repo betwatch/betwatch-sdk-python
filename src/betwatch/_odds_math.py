@@ -43,11 +43,15 @@ def to_fractional(decimal_odds: float, *, max_denominator: int = 100) -> str:
     """Convert decimal odds (> 1.0) to a reduced UK/IE fractional string.
 
     Examples: `2.0 -> "1/1"`, `2.5 -> "3/2"`, `1.5 -> "1/2"`, `3.2 -> "11/5"`.
+    For prices very close to `1.0` whose best rational approximation rounds to
+    `0/1` under `max_denominator`, clamps the numerator to `1` (`1/{max_denominator}`).
     """
     if max_denominator < 1:
         raise ValueError("max_denominator must be >= 1")
     value = _validate_decimal_odds(decimal_odds)
     frac = Fraction(value - 1.0).limit_denominator(max_denominator)
+    if frac.numerator == 0:
+        return f"1/{max_denominator}"
     return f"{frac.numerator}/{frac.denominator}"
 
 

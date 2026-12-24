@@ -294,6 +294,7 @@ MeetingIncludeFlag: TypeAlias = Literal["events"]
 OddsIncludeFlag: TypeAlias = Literal["history", "settled", "coverage", "firstFull"]
 SourceIncludeFlag: TypeAlias = Literal["firstFull"]
 OddsDepth: TypeAlias = Literal["full", "top"]
+ResponseOddsDepth: TypeAlias = Literal["full", "top", "unknown"]
 
 
 class IncludeFlags:
@@ -310,6 +311,7 @@ class IncludeFlags:
 class OddsDepths:
     FULL: Final = "full"
     TOP: Final = "top"
+    UNKNOWN: Final = "unknown"
 
 
 SnapshotMode: TypeAlias = Literal["full", "none"]

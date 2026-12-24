@@ -226,7 +226,8 @@ def test_rev_fencing_on_odds_and_coverage_frames() -> None:
     assert card.odds[1].opening.price == 1.7 and card.odds[1].opening.at is None
     assert card.odds[2].opening is None
 
-    # Stale older rev (< 0020) and equal rev (== 0020) are ignored!
+    # Stale older rev (< 0020) is ignored; identical equal-rev is a no-op;
+    # changed payload at equal rev (== 0020, e.g. suspended -> open) IS accepted!
     stale_odds = frame_for_event(
         "odds",
         "c1",
@@ -243,9 +244,9 @@ def test_rev_fencing_on_odds_and_coverage_frames() -> None:
             }
         ),
     )
-    equal_odds = frame_for_event(
+    identical_equal_odds = frame_for_event(
         "odds",
-        "c2",
+        "c2a",
         msgspec.json.encode(
             {
                 "eventId": "evt_1",
@@ -254,7 +255,26 @@ def test_rev_fencing_on_odds_and_coverage_frames() -> None:
                 "sourceId": "sportsbet",
                 "kind": "fixed",
                 "status": "open",
-                "price": 8.8,
+                "price": 3.2,
+                "firstSeen": {"price": 3.6, "at": "2026-12-24T01:00:00Z"},
+                "opening": {"price": 3.5, "at": "2026-12-24T00:30:00Z"},
+                "rev": "0000000000000020",
+                "updatedAt": "2026-12-24T03:55:00Z",
+            }
+        ),
+    )
+    changed_equal_odds = frame_for_event(
+        "odds",
+        "c2b",
+        msgspec.json.encode(
+            {
+                "eventId": "evt_1",
+                "market": "win",
+                "entrantId": "ent_1",
+                "sourceId": "sportsbet",
+                "kind": "fixed",
+                "status": "open",
+                "price": 3.3,
                 "rev": "0000000000000020",
             }
         ),
@@ -276,12 +296,14 @@ def test_rev_fencing_on_odds_and_coverage_frames() -> None:
         ),
     )
     assert card.apply(stale_odds) is False
-    assert card.apply(equal_odds) is False
+    assert card.apply(identical_equal_odds) is False
     assert card.price("ent_1", "sportsbet") == 3.2
+    assert card.apply(changed_equal_odds) is True
+    assert card.price("ent_1", "sportsbet") == 3.3
     assert card.apply(newer_odds) is True
     assert card.price("ent_1", "sportsbet") == 3.5
 
-    # Coverage rev fencing + once-only firstFull preservation!
+    # Coverage rev fencing + once-only firstFull preservation + exchange metadata preservation!
     stale_cov = frame_for_event(
         "coverage",
         "c4",
@@ -323,6 +345,27 @@ def test_rev_fencing_on_odds_and_coverage_frames() -> None:
     assert card.coverage[0].book.active == 7
     assert card.coverage[0].book.first_full is not None
     assert card.coverage[0].book.first_full[0].price == 3.0
+
+    # Live Betfair CoverageFrame omitting exchange MUST preserve snapshot's coverage.exchange!
+    bf_cov_without_exchange = frame_for_event(
+        "coverage",
+        "c6",
+        msgspec.json.encode(
+            {
+                "eventId": "evt_1",
+                "market": "win",
+                "sourceId": "betfair",
+                "status": "suspended",
+                "rev": "0000000000000021.00000002",
+            }
+        ),
+    )
+    assert card.apply(bf_cov_without_exchange) is True
+    bf_cov = next(c for c in card.coverage if c.source_id == "betfair")
+    assert bf_cov.status == "suspended"
+    assert bf_cov.exchange is not None
+    assert bf_cov.exchange.currency == "GBP"
+    assert bf_cov.exchange.market_id == "1.234567890"
 
 
 def test_entrant_frame_preserves_profile_and_notes_and_places_paid_no_orphan() -> None:
@@ -612,6 +655,19 @@ def test_scope_snapshot_apply_and_quotes() -> None:
         )
         is True
     )
+    # EventFrame folding: in_progress keeps exchange live for active runner
+    assert (
+        snap.apply(
+            frame_for_event(
+                "event", "c4", msgspec.json.encode({"id": "evt_1", "status": "in_progress"})
+            )
+        )
+        is True
+    )
+    assert [q.source_id for q in snap.quotes("evt_1", "ent_1")] == ["betfair"]
+
+    # EntrantFrame scratching preserves profile/notes AND hides quotes immediately!
+    runner_before = snap.entrants[0]
     assert (
         snap.apply(
             frame_for_event(
@@ -634,16 +690,9 @@ def test_scope_snapshot_apply_and_quotes() -> None:
     assert snap.entrants[0].scratched is True
     assert snap.entrants[0].profile is not None and snap.entrants[0].profile.form == "1121x"
     assert snap.entrants[0].notes is not None and len(snap.entrants[0].notes.pre_race) == 1
-
-    assert (
-        snap.apply(
-            frame_for_event(
-                "event", "c4", msgspec.json.encode({"id": "evt_1", "status": "in_progress"})
-            )
-        )
-        is True
-    )
-    assert [q.source_id for q in snap.quotes("evt_1", "ent_1")] == ["betfair"]
+    assert snap.quotes("evt_1", "ent_1") == []
+    assert snap.quotes("evt_1", runner_before) == []
+    assert snap.quotes("evt_1") == []
 
 
 def test_events_summary_sources_filters_and_main_only() -> None:
@@ -850,11 +899,14 @@ def test_zero_wire_odds_math_helpers() -> None:
     assert to_american(1.5) == -200
     assert to_american(1.9090909) == -110
 
-    # Fractional conversion
+    # Fractional conversion (including near-1.0 clamp so numerator is never 0)
     assert to_fractional(2.0) == "1/1"
     assert to_fractional(2.5) == "3/2"
     assert to_fractional(1.5) == "1/2"
     assert to_fractional(3.2) == "11/5"
+    assert to_fractional(1.001) == "1/100"
+    assert to_fractional(1.001, max_denominator=1000) == "1/1000"
+    assert to_fractional(1.00001, max_denominator=50) == "1/50"
 
     # Implied probability & overround
     assert math.isclose(implied_prob(2.0), 0.5)
@@ -885,3 +937,449 @@ def test_zero_wire_odds_math_helpers() -> None:
         overround([])
     with pytest.raises(ValueError):
         devig([])
+
+
+@pytest.mark.parametrize("flag", ["scratched", "vacant", "omitted"])
+def test_scratched_vacant_omitted_runners_excluded_across_helpers(flag: str) -> None:
+    card = msgspec.json.decode(_racing_snapshot_json(), type=EventSnapshot)
+    stale_runner = card.entrants[0]
+    assert card.price(stale_runner, "sportsbet") == 3.2
+    assert card.best_price(stale_runner) == 3.35
+    assert card.lowest_price(stale_runner) == 3.2
+    assert len(card.quotes()) == 2
+
+    update = frame_for_event(
+        "entrant",
+        "c_ent",
+        msgspec.json.encode(
+            {
+                "id": "ent_1",
+                "eventId": "evt_1",
+                "competitorId": "cmp_1",
+                "name": "Pride Of Jenni",
+                flag: True,
+                "racing": {"number": 1},
+                "updatedAt": "2026-12-24T03:56:00Z",
+            }
+        ),
+    )
+    assert card.apply(update) is True
+    assert card.quotes() == []
+    assert card.quotes("ent_1") == []
+    assert card.quotes(stale_runner) == []
+    assert card.price("ent_1", "sportsbet") is None
+    assert card.price(stale_runner, "sportsbet") is None
+    assert card.best_price("ent_1") is None
+    assert card.best_price(stale_runner) is None
+    assert card.lowest_price("ent_1") is None
+    assert card.lowest_price(stale_runner) is None
+
+    # ScopeSnapshot resolves both stale Event and stale Entrant objects against current state.
+    base = json.loads(_racing_snapshot_json())
+    snap = msgspec.json.decode(
+        msgspec.json.encode(
+            {
+                "stream": base["stream"],
+                "events": [base["event"]],
+                "entrants": base["entrants"],
+                "markets": base["markets"],
+                "odds": base["odds"],
+                "coverage": base["coverage"],
+            }
+        ),
+        type=ScopeSnapshot,
+    )
+    stale_event = snap.events[0]
+    stale_scope_runner = snap.entrants[0]
+    assert len(snap.quotes(stale_event, stale_scope_runner)) == 2
+    assert snap.apply(update) is True
+    assert snap.quotes(stale_event) == []
+    assert snap.quotes(stale_event, stale_scope_runner) == []
+    assert snap.quotes("evt_1", "ent_1") == []
+
+
+def test_event_folding_in_progress_interim_final_and_incoming_odds_and_updated_at_guard() -> None:
+    card = msgspec.json.decode(_racing_snapshot_json(), type=EventSnapshot)
+
+    # Normal racing lifecycle: open -> in_progress -> interim -> final
+    assert (
+        card.apply(
+            frame_for_event(
+                "event",
+                "c1",
+                msgspec.json.encode(
+                    {
+                        "id": "evt_1",
+                        "status": "in_progress",
+                        "actualStartAt": "2026-12-24T04:00:30Z",
+                        "updatedAt": "2026-12-24T04:00:30Z",
+                    }
+                ),
+            )
+        )
+        is True
+    )
+    sb_win = next(q for q in card.odds if q.source_id == "sportsbet" and q.market == "win")
+    assert sb_win.status == "suspended" and sb_win.price is None and sb_win.last_price == 3.2
+
+    # Delayed open fixed OddsFrame arriving during in_progress is immediately folded to suspended!
+    delayed_fixed = frame_for_event(
+        "odds",
+        "c1b",
+        msgspec.json.encode(
+            {
+                "eventId": "evt_1",
+                "market": "win",
+                "entrantId": "ent_1",
+                "sourceId": "ladbrokes",
+                "kind": "fixed",
+                "status": "open",
+                "price": 3.4,
+                "rev": "0000000000000025",
+            }
+        ),
+    )
+    assert card.apply(delayed_fixed) is True
+    lb_win = next(q for q in card.odds if q.source_id == "ladbrokes" and q.market == "win")
+    assert lb_win.status == "suspended" and lb_win.price is None and lb_win.last_price == 3.4
+    assert card.price("ent_1", "ladbrokes") is None
+
+    # Stale out-of-order EventFrame (older updatedAt) MUST NOT regress in_progress -> open!
+    stale_ev = frame_for_event(
+        "event",
+        "c1c",
+        msgspec.json.encode(
+            {
+                "id": "evt_1",
+                "status": "open",
+                "updatedAt": "2026-12-24T03:59:00Z",
+            }
+        ),
+    )
+    assert card.apply(stale_ev) is False
+    assert card.event.status == "in_progress"
+
+    # in_progress -> interim -> final settles previously suspended fixed/tote quotes too!
+    assert (
+        card.apply(
+            frame_for_event(
+                "event",
+                "c2",
+                msgspec.json.encode(
+                    {
+                        "id": "evt_1",
+                        "status": "interim",
+                        "updatedAt": "2026-12-24T04:02:00Z",
+                    }
+                ),
+            )
+        )
+        is True
+    )
+    bf_win = next(q for q in card.odds if q.source_id == "betfair" and q.market == "win")
+    assert bf_win.status == "suspended" and bf_win.best_back is None and bf_win.best_lay is None
+
+    assert (
+        card.apply(
+            frame_for_event(
+                "event",
+                "c3",
+                msgspec.json.encode(
+                    {
+                        "id": "evt_1",
+                        "status": "final",
+                        "updatedAt": "2026-12-24T04:05:00Z",
+                    }
+                ),
+            )
+        )
+        is True
+    )
+    for quote in card.odds:
+        assert quote.status == "settled"
+        assert quote.price is None
+        assert quote.best_back is None and quote.best_lay is None
+    sb_win = next(q for q in card.odds if q.source_id == "sportsbet" and q.market == "win")
+    assert sb_win.last_price == 3.2
+
+    # Delayed open OddsFrame arriving after final is folded straight to settled!
+    delayed_after_final = frame_for_event(
+        "odds",
+        "c4",
+        msgspec.json.encode(
+            {
+                "eventId": "evt_1",
+                "market": "win",
+                "entrantId": "ent_1",
+                "sourceId": "tab",
+                "kind": "fixed",
+                "status": "open",
+                "price": 3.1,
+                "rev": "0000000000000030",
+            }
+        ),
+    )
+    assert card.apply(delayed_after_final) is True
+    tab_win = next(q for q in card.odds if q.source_id == "tab")
+    assert tab_win.status == "settled" and tab_win.price is None and tab_win.last_price == 3.1
+
+    # Stale EntrantFrame (older updatedAt) MUST NOT regress entrant state!
+    stale_ent = frame_for_event(
+        "entrant",
+        "c5",
+        msgspec.json.encode(
+            {
+                "id": "ent_1",
+                "eventId": "evt_1",
+                "competitorId": "cmp_1",
+                "name": "Pride Of Jenni",
+                "scratched": True,
+                "racing": {"number": 1},
+                "updatedAt": "2026-12-24T03:40:00Z",
+            }
+        ),
+    )
+    assert card.apply(stale_ent) is False
+    assert card.entrants[0].scratched is False
+
+
+def test_withdrawn_tombstone_rev_guard_prevents_resurrection() -> None:
+    card = msgspec.json.decode(_racing_snapshot_json(), type=EventSnapshot)
+
+    # 1. Withdrawal with explicit rev prevents resurrection by older, equal, or rev-less frames.
+    assert (
+        card.apply(
+            frame_for_event(
+                "odds",
+                "c1",
+                msgspec.json.encode(
+                    {
+                        "eventId": "evt_1",
+                        "market": "win",
+                        "entrantId": "ent_1",
+                        "sourceId": "sportsbet",
+                        "kind": "fixed",
+                        "status": "withdrawn",
+                        "rev": "0000000000000025",
+                    }
+                ),
+            )
+        )
+        is True
+    )
+    assert card.price("ent_1", "sportsbet") is None
+    for stale_rev in ("0000000000000020", "0000000000000025", None):
+        payload: dict[str, object] = {
+            "eventId": "evt_1",
+            "market": "win",
+            "entrantId": "ent_1",
+            "sourceId": "sportsbet",
+            "kind": "fixed",
+            "status": "open",
+            "price": 3.9,
+        }
+        if stale_rev is not None:
+            payload["rev"] = stale_rev
+        assert card.apply(frame_for_event("odds", "c_stale", msgspec.json.encode(payload))) is False
+    assert card.price("ent_1", "sportsbet") is None
+
+    # Genuine re-listing with strictly newer rev succeeds!
+    assert (
+        card.apply(
+            frame_for_event(
+                "odds",
+                "c2",
+                msgspec.json.encode(
+                    {
+                        "eventId": "evt_1",
+                        "market": "win",
+                        "entrantId": "ent_1",
+                        "sourceId": "sportsbet",
+                        "kind": "fixed",
+                        "status": "open",
+                        "price": 3.8,
+                        "rev": "0000000000000026",
+                    }
+                ),
+            )
+        )
+        is True
+    )
+    assert card.price("ent_1", "sportsbet") == 3.8
+
+    # 2. Withdrawal WITHOUT rev still records held rev (0026) so pre-withdrawal frames cannot resurrect!
+    assert (
+        card.apply(
+            frame_for_event(
+                "odds",
+                "c3",
+                msgspec.json.encode(
+                    {
+                        "eventId": "evt_1",
+                        "market": "win",
+                        "entrantId": "ent_1",
+                        "sourceId": "sportsbet",
+                        "kind": "fixed",
+                        "status": "withdrawn",
+                    }
+                ),
+            )
+        )
+        is True
+    )
+    assert (
+        card.apply(
+            frame_for_event(
+                "odds",
+                "c4",
+                msgspec.json.encode(
+                    {
+                        "eventId": "evt_1",
+                        "market": "win",
+                        "entrantId": "ent_1",
+                        "sourceId": "sportsbet",
+                        "kind": "fixed",
+                        "status": "open",
+                        "price": 3.8,
+                        "rev": "0000000000000026",
+                    }
+                ),
+            )
+        )
+        is False
+    )
+    assert card.price("ent_1", "sportsbet") is None
+
+
+def test_stream_continuation_depth_unknown_follow_trimming_and_scope_merge() -> None:
+    from betwatch import StreamContinuation
+    from betwatch._base_client import decode_model
+
+    # 1. Unknown StreamContinuation.depth decodes cleanly to "unknown" (never crashes decode).
+    raw = json.loads(_racing_snapshot_json())
+    raw["stream"]["depth"] = "level3_future"
+    decoded = decode_model("/v2/events/evt_1/snapshot", msgspec.json.encode(raw), EventSnapshot)
+    assert decoded.stream.depth == "unknown"
+    restored = StreamContinuation.from_json(b'{"cursor":"cur_1","depth":"level3_future"}')
+    assert restored.depth == "unknown"
+
+    with Betwatch(api_key="test_key", base_url="http://localhost:8888") as client:
+        stream = client.follow(decoded)
+        assert stream._params["depth"] == "top"
+
+    # 2. follow(full_card, depth="top") trims deep Betfair ladders so card never mixes full & top!
+    full_raw = json.loads(_racing_snapshot_json())
+    full_raw["stream"]["depth"] = "full"
+    full_raw["odds"][2]["exchange"] = {
+        "selectionId": 12345,
+        "status": "active",
+        "back": [[3.35, 100.0], [3.3, 250.0], [3.25, 400.0]],
+        "lay": [[3.4, 50.0], [3.45, 120.0]],
+        "traded": [[3.35, 1200.0], [3.4, 800.0]],
+        "sp": {
+            "actual": 3.4,
+            "near": 3.38,
+            "far": 3.36,
+            "back": [[3.35, 50.0]],
+            "lay": [[3.45, 75.0]],
+        },
+        "last": 3.35,
+        "matched": 5400.5,
+    }
+    full_card = msgspec.json.decode(msgspec.json.encode(full_raw), type=EventSnapshot)
+    with Betwatch(api_key="test_key", base_url="http://localhost:8888") as client:
+        # Preserving full depth keeps full ladders intact.
+        full_stream = client.follow(full_card)
+        assert full_stream._params["depth"] == "full"
+        assert full_card.odds[2].exchange is not None
+        assert len(full_card.odds[2].exchange.back) == 3
+        assert len(full_card.odds[2].exchange.traded) == 2
+
+        # Explicit depth="top" trims held deep ladders to top-of-book!
+        top_stream = client.follow(full_card, depth="top")
+        assert top_stream._params["depth"] == "top"
+        ex = full_card.odds[2].exchange
+        assert ex is not None
+        assert ex.back == [(3.35, 100.0)]
+        assert ex.lay == [(3.4, 50.0)]
+        assert ex.traded == []
+        assert ex.sp is not None
+        assert ex.sp.actual == 3.4 and ex.sp.near == 3.38 and ex.sp.far == 3.36
+        assert ex.sp.back == [] and ex.sp.lay == []
+
+    # 3. ScopeSnapshot.merge() merges subsequent pages so EventFrames for page 2+ apply cleanly!
+    p1_raw = json.loads(_racing_snapshot_json())
+    p1 = msgspec.json.decode(
+        msgspec.json.encode(
+            {
+                "stream": {"cursor": "cur_day", "sport": ["thoroughbred"]},
+                "events": [p1_raw["event"]],
+                "entrants": p1_raw["entrants"],
+                "markets": p1_raw["markets"],
+                "odds": p1_raw["odds"],
+                "coverage": p1_raw["coverage"],
+                "next": "page_2",
+            }
+        ),
+        type=ScopeSnapshot,
+    )
+    p2 = msgspec.json.decode(
+        msgspec.json.encode(
+            {
+                "stream": {"cursor": "cur_day", "sport": ["thoroughbred"]},
+                "events": [
+                    {
+                        "id": "evt_2",
+                        "sport": "thoroughbred",
+                        "name": "Flemington R2",
+                        "scheduledStartAt": "2026-12-24T04:35:00Z",
+                        "status": "open",
+                        "racing": {"raceNumber": 2},
+                    }
+                ],
+                "entrants": [
+                    {
+                        "id": "ent_2",
+                        "eventId": "evt_2",
+                        "competitorId": "cmp_2",
+                        "name": "Via Sistina",
+                        "racing": {"number": 1},
+                    }
+                ],
+                "markets": [
+                    {"eventId": "evt_2", "market": "win", "kind": "win", "state": "unsettled"}
+                ],
+                "odds": [
+                    {
+                        "eventId": "evt_2",
+                        "market": "win",
+                        "entrantId": "ent_2",
+                        "sourceId": "sportsbet",
+                        "kind": "fixed",
+                        "status": "open",
+                        "price": 2.4,
+                        "rev": "0000000000000001",
+                    }
+                ],
+                "coverage": [],
+                "next": None,
+            }
+        ),
+        type=ScopeSnapshot,
+    )
+    with Betwatch(api_key="test_key", base_url="http://localhost:8888") as client:
+        client.follow(p1)
+    p1.merge(p2)
+    assert p1.next is None
+    assert {e.id for e in p1.events} == {"evt_1", "evt_2"}
+    assert len(p1.quotes("evt_2", "ent_2")) == 1
+    # EventFrame for page-2 race applies cleanly and folds page-2 quotes!
+    assert (
+        p1.apply(
+            frame_for_event(
+                "event", "c_p2", msgspec.json.encode({"id": "evt_2", "status": "in_progress"})
+            )
+        )
+        is True
+    )
+    assert p1.quotes("evt_2", "ent_2") == []
