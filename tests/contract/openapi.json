@@ -1937,16 +1937,16 @@
             "$ref": "#/components/schemas/PublicExchangeRunner",
             "description": "Runner/selection-level exchange ladders and SP. Present ONLY when kind==exchange."
           },
+          "firstSeen": {
+            "$ref": "#/components/schemas/PublicOddsHistoryItem",
+            "description": "Earliest Betwatch-observed sample (with include=history). Legacy samples may be incomplete. Distinct from bookmaker-declared opening."
+          },
           "history": {
             "description": "Price movement history for fixed/tote quotes with include=history. Exchange rows use exchange.backHistory/layHistory/lastHistory.",
             "items": {
               "$ref": "#/components/schemas/PublicOddsHistoryItem"
             },
             "type": "array"
-          },
-          "initial": {
-            "$ref": "#/components/schemas/PublicOddsHistoryItem",
-            "description": "Earliest recorded fixed-bookmaker sample. Legacy samples may be incomplete. Not an official opening price."
           },
           "kind": {
             "description": "Economic quote kind: fixed (bookmaker), tote (parimutuel), or exchange.",
@@ -1965,6 +1965,10 @@
           "market": {
             "description": "Canonical market key: win, place, or colon-delimited sport key (e.g. match_result, handicap:-0.5, total:2.5).",
             "type": "string"
+          },
+          "opening": {
+            "$ref": "#/components/schemas/PublicOpeningPrice",
+            "description": "Bookmaker-declared opening price for fixed quotes, when supplied by the provider. Present only when opening price \u003e 0; at is strictly provider-supplied."
           },
           "outcomeKey": {
             "description": "Sports outcome key (mutually exclusive with entrantId).",
@@ -2082,6 +2086,24 @@
           "eventId",
           "market",
           "items"
+        ],
+        "type": "object"
+      },
+      "PublicOpeningPrice": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "Provider-supplied timestamp for the declared opening price, when available. Never inferred from firstSeen or coverage.book.fullAt.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "price": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "price"
         ],
         "type": "object"
       },

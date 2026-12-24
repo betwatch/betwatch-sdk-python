@@ -99,7 +99,7 @@ from .event import (
 )
 from .market import Market, MarketOutcome, MarketSubject
 from .meeting import Meeting, MeetingPage
-from .odds import ExchangeRunner, ExchangeSP, Odds, OddsHistoryItem, OddsPage
+from .odds import ExchangeRunner, ExchangeSP, Odds, OddsHistoryItem, OddsPage, OpeningPrice
 from .page import Page
 from .scope import RacingScope
 from .snapshot import EventSnapshot, ScopeSnapshot, StreamContinuation
@@ -209,6 +209,7 @@ __all__ = [
     "OddsSetFrame",
     "OddsStatus",
     "OddsStatuses",
+    "OpeningPrice",
     "Page",
     "Parent",
     "Pool",

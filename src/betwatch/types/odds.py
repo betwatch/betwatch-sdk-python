@@ -12,6 +12,13 @@ class OddsHistoryItem(Model):
     at: datetime
 
 
+class OpeningPrice(Model):
+    """Bookmaker-declared opening price (`at` present only when provider-supplied)."""
+
+    price: float
+    at: datetime | None = None
+
+
 class ExchangeSP(Model):
     """Betfair Starting Price projections, reconciled BSP, and SP ladders."""
 
@@ -75,7 +82,8 @@ class Odds(Model):
     last_price: float | None = None
     exchange: ExchangeRunner | None = None
     history: list[OddsHistoryItem] | None = None
-    initial: OddsHistoryItem | None = None
+    first_seen: OddsHistoryItem | None = None
+    opening: OpeningPrice | None = None
     rev: str | None = None
     checked_at: datetime | None = None
     updated_at: datetime | None = None

@@ -119,7 +119,8 @@ def _racing_snapshot_json() -> bytes:
                     "kind": "fixed",
                     "status": "open",
                     "price": 3.2,
-                    "initial": {"price": 3.6, "at": "2026-12-24T01:00:00Z"},
+                    "firstSeen": {"price": 3.6, "at": "2026-12-24T01:00:00Z"},
+                    "opening": {"price": 3.5, "at": "2026-12-24T00:30:00Z"},
                     "rev": "0000000000000020",
                     "updatedAt": "2026-12-24T03:55:00Z",
                 },
@@ -132,6 +133,7 @@ def _racing_snapshot_json() -> bytes:
                     "placesPaid": 3,
                     "status": "open",
                     "price": 1.6,
+                    "opening": {"price": 1.7},
                     "rev": "0000000000000020",
                     "updatedAt": "2026-12-24T03:55:00Z",
                 },
@@ -216,7 +218,13 @@ def test_rev_fencing_on_odds_and_coverage_frames() -> None:
     assert card.event.racing.prize_money is not None
     assert card.event.racing.prize_money.amount == 500000.0
     assert card.event.dividends[0].amount == 3.4
-    assert card.odds[0].initial is not None and card.odds[0].initial.price == 3.6
+    assert card.odds[0].first_seen is not None and card.odds[0].first_seen.price == 3.6
+    assert card.odds[0].opening is not None
+    assert card.odds[0].opening.price == 3.5
+    assert card.odds[0].opening.at == datetime(2026, 12, 24, 0, 30, tzinfo=UTC)
+    assert card.odds[1].opening is not None
+    assert card.odds[1].opening.price == 1.7 and card.odds[1].opening.at is None
+    assert card.odds[2].opening is None
 
     # Stale older rev (< 0020) and equal rev (== 0020) are ignored!
     stale_odds = frame_for_event(

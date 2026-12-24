@@ -115,6 +115,7 @@ def _odds_sig(row: Odds) -> tuple[_Key, Any]:
             row.last_price,
             row.status,
             row.places_paid,
+            (row.opening.price, row.opening.at) if row.opening is not None else None,
             _exchange_runner_sig(ex) if ex is not None else None,
         ),
     )
