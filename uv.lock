@@ -54,7 +54,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "httpx", specifier = ">=0.28" },
+    { name = "httpx", specifier = ">=0.28,<1" },
     { name = "msgspec", specifier = ">=0.19" },
     { name = "pandas", marker = "extra == 'pandas'", specifier = ">=2.2" },
     { name = "zstandard", specifier = ">=0.23" },
