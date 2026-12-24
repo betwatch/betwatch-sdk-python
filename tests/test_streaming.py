@@ -406,26 +406,119 @@ def test_stream_enter_does_not_retry_auth_errors() -> None:
         client.close()
 
 
-def test_stream_enter_does_not_retry_server_status() -> None:
-    from betwatch import Betwatch, InternalServerError
+def test_stream_enter_retries_bounded_by_max_retries(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    from betwatch import Betwatch, InternalServerError, PermissionDeniedError
     from betwatch._client import Stream
 
-    client = Betwatch(api_key="bw_test", base_url="http://127.0.0.1:9")
-    stream = Stream(client, {"snapshot": "none"}, reconnect=True)
-    calls = {"n": 0}
+    monkeypatch.setattr("betwatch._client.time.sleep", lambda _: None)
 
-    def fake_open() -> object:
-        calls["n"] += 1
+    # max_retries=0 fails immediately on initial 503.
+    client0 = Betwatch(api_key="bw_test", base_url="http://127.0.0.1:9", max_retries=0)
+    stream0 = Stream(client0, {"snapshot": "none"}, reconnect=True)
+    calls0 = {"n": 0}
+
+    def fake_open_503() -> object:
+        calls0["n"] += 1
         raise InternalServerError("down", status_code=503, path="/v2/stream")
 
-    object.__setattr__(stream, "_open", fake_open)
+    object.__setattr__(stream0, "_open", fake_open_503)
     try:
         with pytest.raises(InternalServerError):
-            with stream:
+            with stream0:
                 pass
-        assert calls["n"] == 1
+        assert calls0["n"] == 1
     finally:
-        client.close()
+        client0.close()
+
+    # max_retries=2 retries initial 503 up to 2 times (3 attempts total), then raises.
+    client2 = Betwatch(api_key="bw_test", base_url="http://127.0.0.1:9", max_retries=2)
+    stream2 = Stream(client2, {"snapshot": "none"}, reconnect=True)
+    calls2 = {"n": 0}
+
+    def fake_open_503_twice() -> object:
+        calls2["n"] += 1
+        raise InternalServerError("down", status_code=503, path="/v2/stream")
+
+    object.__setattr__(stream2, "_open", fake_open_503_twice)
+    try:
+        with pytest.raises(InternalServerError):
+            with stream2:
+                pass
+        assert calls2["n"] == 3
+    finally:
+        client2.close()
+
+    # Non-retryable 403 never retries on initial connect even with max_retries=2.
+    client_nr = Betwatch(api_key="bw_test", base_url="http://127.0.0.1:9", max_retries=2)
+    stream_nr = Stream(client_nr, {"snapshot": "none"}, reconnect=True)
+    calls_nr = {"n": 0}
+
+    def fake_open_403() -> object:
+        calls_nr["n"] += 1
+        raise PermissionDeniedError("denied", status_code=403, path="/v2/stream")
+
+    object.__setattr__(stream_nr, "_open", fake_open_403)
+    try:
+        with pytest.raises(PermissionDeniedError):
+            with stream_nr:
+                pass
+        assert calls_nr["n"] == 1
+    finally:
+        client_nr.close()
+
+    # Initial TransportError is also capped by max_retries instead of looping forever.
+    from betwatch import APIConnectionError
+
+    client_net = Betwatch(api_key="bw_test", base_url="http://127.0.0.1:9", max_retries=2)
+    stream_net = Stream(client_net, {"snapshot": "none"}, reconnect=True)
+    calls_net = {"n": 0}
+
+    def fake_open_net() -> object:
+        calls_net["n"] += 1
+        raise httpx.ConnectError("refused")
+
+    object.__setattr__(stream_net, "_open", fake_open_net)
+    try:
+        with pytest.raises(APIConnectionError):
+            with stream_net:
+                pass
+        assert calls_net["n"] == 3
+    finally:
+        client_net.close()
+
+
+def test_stream_presync_clean_eof_without_provisional_restarts_then_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+
+    from betwatch import Betwatch, BootstrapFailedError, RacingScope
+    from betwatch._client import MAX_BOOTSTRAP_RESTARTS
+
+    monkeypatch.setattr("betwatch._client.time.sleep", lambda _: None)
+    opens = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal opens
+        opens += 1
+        # Clean EOF after ready (no provisional data frames yielded).
+        return httpx.Response(
+            200,
+            content=b'id: cur_r\nevent: ready\ndata: {"cursor":"cur_r"}\n\n',
+            headers={"content-type": "text/event-stream"},
+        )
+
+    with Betwatch(
+        api_key="test_key_0001",
+        base_url="http://localhost:8888",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with pytest.raises(BootstrapFailedError):
+            with client.stream(RacingScope(event="evt_1"), snapshot="full", reconnect=True) as live:
+                list(live)
+    assert opens == MAX_BOOTSTRAP_RESTARTS + 1
 
 
 def test_stream_clean_close_before_sync_is_resync() -> None:

@@ -1,3 +1,21 @@
+## [2.0.0b11](https://github.com/betwatch/betwatch-sdk-python/releases/tag/v2.0.0b11) - 2026-12-25
+
+Targets Public API `2026.12.24.3` (CalVer contract, wire-compatible with `2.13.0`).
+
+### Features
+
+- Add sync + async `client.snapshot_all(scope)` (auto-paginated merged `ScopeSnapshot`) and `client.watch_scope(scope)` (`ScopeWatch` / `AsyncScopeWatch` with automatic pagination, `follow()`, and `ResyncRequired`/`resync_token` recovery).
+- Add O(1) index-backed trading & lookup helpers on `EventSnapshot` and `ScopeSnapshot`: `active_entrants()`, `entrant_for()`, `market_for()`, `coverage_for()`, `exchange_market()`, `best_lay()`, `prices_by_source()`, `market_overround()`, plus `ScopeSnapshot.event_for()`, `best_price()`, `lowest_price()`, `price()`, denormalized `ScopeSnapshot.to_records()`, and `Odds.spread`.
+
+### Performance
+
+- Eliminate O(N_all_odds) scans in `ScopeSnapshot`: skip `_fold_odds_for_event` on status-unchanged `EventFrame`s, index odds by `(event_id, market)` and `event_id` for O(event_quotes) `quotes()` and event folding (~50–300× faster on full racedays), and defer index metadata stamping to once per `ScopeSnapshot.merge()`.
+
+### Bug fixes
+
+- **streaming**: Honor bounded `client.max_retries` on retryable initial-connect statuses (`503`, `429`) and cap initial-connect `TransportError` retries when `reconnect=True`; align pre-sync clean EOF (when no provisional frames were yielded) with `MAX_BOOTSTRAP_RESTARTS`.
+- **examples**: Update `examples/first_full_book.py` to use `snapshot_all()`, pass `frames=("odds", "coverage")`, and fix the `book.full` docstring.
+
 ## [2.0.0b10](https://github.com/betwatch/betwatch-sdk-python/releases/tag/v2.0.0b10) - 2026-12-24
 
 Targets Public API `2.13.0` (**breaking release**). See the [API 2.13.0 Migration Guide](https://beta.betwatch.com/docs/api/migration-2-13) for complete before/after REST, SSE, MCP, and Python SDK upgrade instructions.

@@ -20,7 +20,16 @@ There is no `get_races`. Events are races or fixtures; entrants are runners.
 
 from .__about__ import __version__
 from ._changes import ChangeTracker
-from ._client import AsyncBetwatch, AsyncStream, AsyncWatch, Betwatch, Stream, Watch
+from ._client import (
+    AsyncBetwatch,
+    AsyncScopeWatch,
+    AsyncStream,
+    AsyncWatch,
+    Betwatch,
+    ScopeWatch,
+    Stream,
+    Watch,
+)
 from ._exceptions import (
     AccountDisabledError,
     APIConnectionError,
@@ -144,6 +153,7 @@ __all__ = [
     "APITimeoutError",
     "AccountDisabledError",
     "AsyncBetwatch",
+    "AsyncScopeWatch",
     "AsyncStream",
     "AsyncWatch",
     "AuthenticationError",
@@ -226,6 +236,7 @@ __all__ = [
     "ResyncReasons",
     "ResyncRequired",
     "ScopeSnapshot",
+    "ScopeWatch",
     "SelectionSummary",
     "ServiceUnavailableError",
     "Source",

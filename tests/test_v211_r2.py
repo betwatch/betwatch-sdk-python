@@ -1460,3 +1460,383 @@ def test_coverage_upsert_preserves_book_and_exchange_symmetrically() -> None:
     assert bf_cov.book.active == 7 and bf_cov.book.priced == 7 and bf_cov.book.full is True
     assert bf_cov.book.first_full is not None and bf_cov.book.first_full[0].price == 3.35
     assert bf_cov.exchange is not None and bf_cov.exchange.matched == 512000.75
+
+
+def test_trading_lookup_helpers_and_odds_spread_and_scope_to_records() -> None:
+    raw = json.loads(_racing_snapshot_json())
+    raw["entrants"].append(
+        {
+            "id": "ent_2",
+            "eventId": "evt_1",
+            "competitorId": "cmp_2",
+            "name": "Mr Brightside",
+            "racing": {"number": 2, "barrier": 2},
+        }
+    )
+    raw["entrants"].append(
+        {
+            "id": "ent_3",
+            "eventId": "evt_1",
+            "competitorId": "cmp_3",
+            "name": "Scratched Runner",
+            "scratched": True,
+            "racing": {"number": 3},
+        }
+    )
+    raw["odds"].append(
+        {
+            "eventId": "evt_1",
+            "market": "win",
+            "entrantId": "ent_2",
+            "sourceId": "sportsbet",
+            "kind": "fixed",
+            "status": "open",
+            "price": 2.0,
+            "rev": "0000000000000020",
+        }
+    )
+    raw["odds"].append(
+        {
+            "eventId": "evt_1",
+            "market": "win",
+            "entrantId": "ent_2",
+            "sourceId": "betfair",
+            "kind": "exchange",
+            "status": "open",
+            "exchange": {
+                "selectionId": 12346,
+                "status": "active",
+                "back": [[2.04, 200.0]],
+                "lay": [[2.08, 150.0]],
+                "last": 2.04,
+            },
+            "rev": "0000000000000020",
+        }
+    )
+
+    card = msgspec.json.decode(msgspec.json.encode(raw), type=EventSnapshot)
+    assert [e.id for e in card.active_entrants()] == ["ent_1", "ent_2"]
+    ent1 = card.entrant_for("ent_1")
+    assert ent1 is not None and ent1.name == "Pride Of Jenni"
+    assert card.entrant_for("missing") is None
+    place_mkt = card.market_for("place")
+    assert place_mkt is not None and place_mkt.places_paid == 3
+    assert card.coverage_for("williamhill") is not None
+    bf_mkt = card.exchange_market()
+    assert bf_mkt is not None and bf_mkt.currency == "GBP" and bf_mkt.market_id == "1.234567890"
+    assert card.best_lay("ent_1") == 3.4
+    assert card.prices_by_source("ent_1") == {"sportsbet": 3.2, "betfair": 3.35}
+    bf_quote = next(q for q in card.odds if q.source_id == "betfair" and q.entrant_id == "ent_1")
+    assert bf_quote.spread is not None and math.isclose(bf_quote.spread, 0.05, abs_tol=1e-9)
+    sb_quote = next(q for q in card.odds if q.source_id == "sportsbet" and q.entrant_id == "ent_1")
+    assert sb_quote.spread is None
+
+    # Book overround (sportsbet: 1/3.2 + 1/2.0 - 1) vs best-of-market (1/3.35 + 1/2.04 - 1)
+    sb_or = card.market_overround(source="sportsbet")
+    best_or = card.market_overround()
+    assert sb_or is not None and math.isclose(sb_or, 1 / 3.2 + 1 / 2.0 - 1.0, rel_tol=1e-9)
+    assert best_or is not None and math.isclose(best_or, 1 / 3.35 + 1 / 2.04 - 1.0, rel_tol=1e-9)
+    assert best_or < sb_or
+
+    # Same helpers + denormalized to_records() on ScopeSnapshot
+    snap = msgspec.json.decode(
+        msgspec.json.encode(
+            {
+                "stream": raw["stream"],
+                "events": [raw["event"]],
+                "entrants": raw["entrants"],
+                "markets": raw["markets"],
+                "odds": raw["odds"],
+                "coverage": raw["coverage"],
+            }
+        ),
+        type=ScopeSnapshot,
+    )
+    assert snap.event_for("evt_1") is not None
+    assert [e.id for e in snap.active_entrants("evt_1")] == ["ent_1", "ent_2"]
+    assert snap.entrant_for("ent_2") is not None
+    assert snap.market_for("evt_1", "win") is not None
+    assert snap.coverage_for("evt_1", "betfair") is not None
+    assert snap.exchange_market("evt_1") is not None
+    assert snap.best_price("evt_1", "ent_1") == 3.35
+    assert snap.lowest_price("evt_1", "ent_1") == 3.2
+    assert snap.best_lay("evt_1", "ent_1") == 3.4
+    assert snap.price("evt_1", "ent_1", "sportsbet") == 3.2
+    assert snap.prices_by_source("evt_1", "ent_1") == {"sportsbet": 3.2, "betfair": 3.35}
+    scope_or = snap.market_overround("evt_1", source="sportsbet")
+    assert scope_or is not None and math.isclose(scope_or, sb_or, rel_tol=1e-9)
+
+    records = snap.to_records()
+    assert len(records) == len(snap.odds)
+    assert all(r["eventName"] == "Flemington R1" for r in records)
+    assert all(r["scheduledStartAt"] == "2026-12-24T04:00:00Z" for r in records)
+    assert any(r["entrantName"] == "Mr Brightside" for r in records)
+
+
+def test_scope_snapshot_indexed_quotes_and_event_folding_equivalence() -> None:
+    events = []
+    entrants = []
+    odds = []
+    for r in range(20):
+        eid = f"evt_{r}"
+        events.append(
+            {
+                "id": eid,
+                "sport": "thoroughbred",
+                "name": f"Race {r}",
+                "scheduledStartAt": "2026-12-25T04:00:00Z",
+                "status": "open",
+                "racing": {"raceNumber": r + 1},
+            }
+        )
+        for e in range(4):
+            ent_id = f"ent_{r}_{e}"
+            entrants.append(
+                {
+                    "id": ent_id,
+                    "eventId": eid,
+                    "competitorId": f"cmp_{r}_{e}",
+                    "name": f"Runner {e}",
+                    "racing": {"number": e + 1},
+                }
+            )
+            for mkt in ("win", "place"):
+                odds.append(
+                    {
+                        "eventId": eid,
+                        "market": mkt,
+                        "entrantId": ent_id,
+                        "sourceId": "sportsbet",
+                        "kind": "fixed",
+                        "status": "open",
+                        "price": 3.0 + e,
+                        "rev": "0000000000000001",
+                    }
+                )
+    snap = msgspec.json.decode(
+        msgspec.json.encode(
+            {
+                "stream": {"cursor": "cur_1"},
+                "events": events,
+                "entrants": entrants,
+                "markets": [],
+                "odds": odds,
+                "coverage": [],
+            }
+        ),
+        type=ScopeSnapshot,
+    )
+    # Indexed event-level quotes match full scan across markets and after withdrawals/sorts.
+    assert len(snap.quotes("evt_5", market="win")) == 4
+    assert len(snap.quotes("evt_5", market="place")) == 4
+
+    # Withdraw one row and re-sort underlying list in place.
+    assert (
+        snap.apply(
+            frame_for_event(
+                "odds",
+                "c_w",
+                msgspec.json.encode(
+                    {
+                        "eventId": "evt_5",
+                        "market": "win",
+                        "entrantId": "ent_5_0",
+                        "sourceId": "sportsbet",
+                        "kind": "fixed",
+                        "status": "withdrawn",
+                        "rev": "0000000000000002",
+                    }
+                ),
+            )
+        )
+        is True
+    )
+    snap.odds.sort(key=lambda q: q.natural_key, reverse=True)
+    assert len(snap.quotes("evt_5", market="win")) == 3
+
+    # Status-unchanged EventFrame updates updatedAt without folding; status transition folds only evt_5!
+    assert (
+        snap.apply(
+            frame_for_event(
+                "event",
+                "c_u",
+                msgspec.json.encode(
+                    {
+                        "id": "evt_5",
+                        "status": "open",
+                        "updatedAt": "2026-12-25T04:01:00Z",
+                    }
+                ),
+            )
+        )
+        is True
+    )
+    assert len(snap.quotes("evt_5", market="win")) == 3
+    assert (
+        snap.apply(
+            frame_for_event(
+                "event",
+                "c_f",
+                msgspec.json.encode(
+                    {
+                        "id": "evt_5",
+                        "status": "final",
+                        "updatedAt": "2026-12-25T04:05:00Z",
+                    }
+                ),
+            )
+        )
+        is True
+    )
+    assert snap.quotes("evt_5", market="win") == []
+    assert snap.quotes("evt_5", market="place") == []
+    assert len(snap.quotes("evt_6", market="win")) == 4
+
+
+def test_snapshot_all_and_watch_scope_sync_and_resync(monkeypatch: pytest.MonkeyPatch) -> None:
+    from betwatch import EventFrame
+
+    monkeypatch.setattr("betwatch._client.time.sleep", lambda _: None)
+    snap_calls: list[dict[str, str]] = []
+    stream_calls = 0
+
+    def page_body(cursor: str, event_id: str, next_cursor: str | None = None) -> dict[str, object]:
+        return {
+            "stream": {"cursor": cursor, "sport": ["thoroughbred"]},
+            "events": [
+                {
+                    "id": event_id,
+                    "sport": "thoroughbred",
+                    "name": f"Race {event_id}",
+                    "scheduledStartAt": "2026-12-25T04:00:00Z",
+                    "status": "open",
+                }
+            ],
+            "entrants": [],
+            "markets": [],
+            "odds": [],
+            "coverage": [],
+            "next": next_cursor,
+        }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal stream_calls
+        if request.url.path == "/v2/events/snapshot":
+            params = dict(request.url.params)
+            snap_calls.append(params)
+            if params.get("after") == "pg_2":
+                return httpx.Response(200, json=page_body("cur_1", "evt_2", None))
+            if params.get("resyncToken") == "rst_scope":
+                return httpx.Response(200, json=page_body("cur_2", "evt_3", None))
+            return httpx.Response(200, json=page_body("cur_1", "evt_1", "pg_2"))
+        assert request.url.path == "/v2/stream"
+        stream_calls += 1
+        if stream_calls == 1:
+            return httpx.Response(
+                200,
+                content=(
+                    b'id: cur_1\nevent: ready\ndata: {"cursor":"cur_1"}\n\n'
+                    b'id: cur_r\nevent: resync\ndata: {"reason":"entity_merged","resyncToken":"rst_scope"}\n\n'
+                ),
+                headers={"content-type": "text/event-stream"},
+            )
+        return httpx.Response(
+            200,
+            content=(
+                b'id: cur_2\nevent: ready\ndata: {"cursor":"cur_2"}\n\n'
+                b'id: cur_3\nevent: event\ndata: {"id":"evt_3","status":"in_progress"}\n\n'
+            ),
+            headers={"content-type": "text/event-stream"},
+        )
+
+    resynced: list[list[str]] = []
+    with Betwatch(
+        api_key="test_key",
+        base_url="http://localhost:8888",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with client.watch_scope(
+            RacingScope(sport="thoroughbred"),
+            reconnect=True,
+            on_resync=lambda s: resynced.append([e.id for e in s.events]),
+        ) as live:
+            assert [e.id for e in live.snapshot.events] == ["evt_1", "evt_2"]
+            for frame in live:
+                if isinstance(frame, EventFrame):
+                    live.snapshot.apply(frame)
+                    break
+            ev3 = live.snapshot.event_for("evt_3")
+            assert ev3 is not None and ev3.status == "in_progress"
+
+    assert resynced == [["evt_3"]]
+    assert any(p.get("after") == "pg_2" for p in snap_calls)
+    assert any(p.get("resyncToken") == "rst_scope" for p in snap_calls)
+
+
+async def test_snapshot_all_and_watch_scope_async() -> None:
+    from betwatch import EventFrame
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v2/events/snapshot":
+            if request.url.params.get("after") == "pg_2":
+                return httpx.Response(
+                    200,
+                    json={
+                        "stream": {"cursor": "cur_a1", "sport": ["thoroughbred"]},
+                        "events": [
+                            {
+                                "id": "evt_2",
+                                "sport": "thoroughbred",
+                                "name": "R2",
+                                "scheduledStartAt": "2026-12-25T04:30:00Z",
+                                "status": "open",
+                            }
+                        ],
+                        "entrants": [],
+                        "markets": [],
+                        "odds": [],
+                        "coverage": [],
+                    },
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "stream": {"cursor": "cur_a1", "sport": ["thoroughbred"]},
+                    "events": [
+                        {
+                            "id": "evt_1",
+                            "sport": "thoroughbred",
+                            "name": "R1",
+                            "scheduledStartAt": "2026-12-25T04:00:00Z",
+                            "status": "open",
+                        }
+                    ],
+                    "entrants": [],
+                    "markets": [],
+                    "odds": [],
+                    "coverage": [],
+                    "next": "pg_2",
+                },
+            )
+        return httpx.Response(
+            200,
+            content=(
+                b'id: cur_a1\nevent: ready\ndata: {"cursor":"cur_a1"}\n\n'
+                b'id: cur_a2\nevent: event\ndata: {"id":"evt_2","status":"closed"}\n\n'
+            ),
+            headers={"content-type": "text/event-stream"},
+        )
+
+    async with AsyncBetwatch(
+        api_key="test_key",
+        base_url="http://localhost:8888",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        async with client.watch_scope(RacingScope(sport="thoroughbred"), reconnect=False) as live:
+            assert [e.id for e in live.snapshot.events] == ["evt_1", "evt_2"]
+            async for frame in live:
+                if isinstance(frame, EventFrame):
+                    assert live.snapshot.apply(frame) is True
+                    break
+            ev2 = live.snapshot.event_for("evt_2")
+            assert ev2 is not None and ev2.status == "closed"

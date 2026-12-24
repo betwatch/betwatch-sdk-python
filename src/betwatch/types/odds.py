@@ -115,6 +115,15 @@ class Odds(Model):
         return self.exchange.lay[0][1] if self.exchange and self.exchange.lay else None
 
     @property
+    def spread(self) -> float | None:
+        """Best lay minus best back for exchange quotes when both sides exist."""
+        back = self.best_back
+        lay = self.best_lay
+        if back is None or lay is None:
+            return None
+        return lay - back
+
+    @property
     def last_traded(self) -> float | None:
         return self.exchange.last if self.exchange else None
 

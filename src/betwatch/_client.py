@@ -295,21 +295,31 @@ class Stream:
         return response
 
     def _open_with_retry(self, *, is_reconnect: bool = False) -> httpx.Response:
+        initial_attempts = 0
+        max_initial_retries = self._client.max_retries
         while True:
             try:
                 return self._open()
             except (httpx.TransportError, httpx.DecodingError) as exc:
-                if not self._reconnect:
+                if not self._reconnect or (
+                    not is_reconnect and initial_attempts >= max_initial_retries
+                ):
                     raise APIConnectionError("/v2/stream", exc) from exc
                 wait = _stream_backoff(self._attempt)
             except APIStatusError as exc:
-                if not (is_reconnect and self._reconnect and _is_retryable_status_error(exc)):
+                if not (
+                    self._reconnect
+                    and _is_retryable_status_error(exc)
+                    and (is_reconnect or initial_attempts < max_initial_retries)
+                ):
                     raise
                 wait = (
                     exc.retry_after
                     if exc.retry_after is not None
                     else transport_retry_delay(self._attempt)
                 )
+            if not is_reconnect:
+                initial_attempts += 1
             self._attempt += 1
             time.sleep(wait)
 
@@ -423,7 +433,14 @@ class Stream:
                     if not self._reconnect:
                         return
                     if not self._synced and self._params.get("snapshot") == "full":
-                        raise ResyncRequired(self.cursor, "incomplete_snapshot")
+                        if self._yielded_provisional:
+                            raise ResyncRequired(self.cursor, "incomplete_snapshot")
+                        self.cursor = None
+                        self._restarts += 1
+                        if self._reporter is not None:
+                            self._reporter.record_restart()
+                        if self._restarts > MAX_BOOTSTRAP_RESTARTS:
+                            raise BootstrapFailedError(self._restarts, self._params.get("sport"))
                     wait = _stream_backoff(self._attempt)
                     self._attempt += 1
                     time.sleep(wait)
@@ -538,21 +555,31 @@ class AsyncStream:
         return response
 
     async def _open_with_retry(self, *, is_reconnect: bool = False) -> httpx.Response:
+        initial_attempts = 0
+        max_initial_retries = self._client.max_retries
         while True:
             try:
                 return await self._open()
             except (httpx.TransportError, httpx.DecodingError) as exc:
-                if not self._reconnect:
+                if not self._reconnect or (
+                    not is_reconnect and initial_attempts >= max_initial_retries
+                ):
                     raise APIConnectionError("/v2/stream", exc) from exc
                 wait = _stream_backoff(self._attempt)
             except APIStatusError as exc:
-                if not (is_reconnect and self._reconnect and _is_retryable_status_error(exc)):
+                if not (
+                    self._reconnect
+                    and _is_retryable_status_error(exc)
+                    and (is_reconnect or initial_attempts < max_initial_retries)
+                ):
                     raise
                 wait = (
                     exc.retry_after
                     if exc.retry_after is not None
                     else transport_retry_delay(self._attempt)
                 )
+            if not is_reconnect:
+                initial_attempts += 1
             self._attempt += 1
             await asyncio.sleep(wait)
 
@@ -666,7 +693,14 @@ class AsyncStream:
                     if not self._reconnect:
                         return
                     if not self._synced and self._params.get("snapshot") == "full":
-                        raise ResyncRequired(self.cursor, "incomplete_snapshot")
+                        if self._yielded_provisional:
+                            raise ResyncRequired(self.cursor, "incomplete_snapshot")
+                        self.cursor = None
+                        self._restarts += 1
+                        if self._reporter is not None:
+                            self._reporter.record_restart()
+                        if self._restarts > MAX_BOOTSTRAP_RESTARTS:
+                            raise BootstrapFailedError(self._restarts, self._params.get("sport"))
                     wait = _stream_backoff(self._attempt)
                     self._attempt += 1
                     await asyncio.sleep(wait)
@@ -995,6 +1029,281 @@ class AsyncWatch:
                     self._on_resync(self.snapshot)
 
 
+class ScopeWatch:
+    """Snapshot every page of a scope, then follow its stream with automatic resync.
+
+    ```python
+    scope = RacingScope(sport="thoroughbred", country="au", market="win")
+    with client.watch_scope(scope) as live:
+        snap = live.snapshot
+        for frame in live:
+            snap.apply(frame)
+    ```
+
+    Pass `on_resync` to observe replacement `ScopeSnapshot`s whenever the server
+    requests a resync (rebind your local `snap` reference and clear any
+    `ChangeTracker`).
+    """
+
+    def __init__(
+        self,
+        client: Betwatch,
+        scope: RacingScope,
+        *,
+        limit: int | None = None,
+        depth: OddsDepth = DEFAULT_STREAM_DEPTH,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
+        include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = None,
+        frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
+        compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
+        reconnect: bool = True,
+        on_resync: Callable[[ScopeSnapshot], None] | None = None,
+    ) -> None:
+        self._client = client
+        self._scope = scope
+        self._limit = limit
+        self._depth: OddsDepth = depth
+        self._pool: Sequence[RequestDividendPool] | RequestDividendPool | None = pool
+        self._include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = (
+            include
+        )
+        self._frames = normalize_frames(frames)
+        self._compress: StreamCompression | None = validate_compression(
+            _resolve_compress(compress, client.stream_compression)
+        )
+        self._reconnect = reconnect
+        self._on_resync = on_resync
+        self._snapshot: ScopeSnapshot | None = None
+        self._stream: Stream | None = None
+        self._start_cursor: str | None = None
+        self._resyncs = 0
+
+    @property
+    def snapshot(self) -> ScopeSnapshot:
+        """The current merged REST scope snapshot backing this watch."""
+        if self._snapshot is None:
+            raise RuntimeError("ScopeWatch must be used as a context manager")
+        return self._snapshot
+
+    @property
+    def cursor(self) -> str | None:
+        return self._stream.cursor if self._stream is not None else None
+
+    @property
+    def trace_id(self) -> str | None:
+        return self._stream.trace_id if self._stream is not None else None
+
+    @property
+    def continuation(self) -> StreamContinuation | None:
+        return self._stream.continuation if self._stream is not None else None
+
+    def _open(self, resync_token: str | None = None) -> None:
+        if self._stream is not None:
+            self._stream.close()
+            self._stream = None
+        token = resync_token
+        while True:
+            snap = self._client.snapshot_all(
+                self._scope,
+                limit=self._limit,
+                depth=self._depth,
+                pool=self._pool,
+                include=self._include,
+                resync_token=token,
+            )
+            stream = self._client.follow(
+                snap,
+                depth=self._depth,
+                frames=self._frames or None,
+                compress=self._compress,
+                reconnect=self._reconnect,
+            )
+            try:
+                stream.__enter__()
+            except ResyncRequired as resync:
+                stream.close()
+                self._resyncs += 1
+                if not self._reconnect or self._resyncs > MAX_CONSECUTIVE_RESYNCS:
+                    raise
+                if self._resyncs > 1:
+                    time.sleep(_stream_backoff(self._resyncs - 1))
+                token = resync.resync_token
+                continue
+            self._snapshot = snap
+            self._stream = stream
+            self._start_cursor = snap.stream.cursor
+            return
+
+    def close(self) -> None:
+        if self._stream is not None:
+            self._stream.close()
+            self._stream = None
+
+    def __enter__(self) -> ScopeWatch:
+        self._open()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        if self._stream is not None:
+            self._stream.__exit__(*exc)
+            self._stream = None
+
+    def __iter__(self) -> Iterator[StreamFrame]:
+        if self._stream is None:
+            raise RuntimeError("ScopeWatch must be used as a context manager")
+        while True:
+            try:
+                for frame in self._stream:
+                    if isinstance(frame, SyncFrame) or (
+                        not isinstance(frame, ReadyFrame)
+                        and self._stream.cursor is not None
+                        and self._stream.cursor != self._start_cursor
+                    ):
+                        self._resyncs = 0
+                    yield frame
+                return
+            except ResyncRequired as resync:
+                self._resyncs += 1
+                if not self._reconnect or self._resyncs > MAX_CONSECUTIVE_RESYNCS:
+                    raise
+                if self._resyncs > 1:
+                    time.sleep(_stream_backoff(self._resyncs - 1))
+                self._open(resync.resync_token)
+                if self._on_resync is not None:
+                    self._on_resync(self.snapshot)
+
+
+class AsyncScopeWatch:
+    """Async twin of :class:`ScopeWatch`."""
+
+    def __init__(
+        self,
+        client: AsyncBetwatch,
+        scope: RacingScope,
+        *,
+        limit: int | None = None,
+        depth: OddsDepth = DEFAULT_STREAM_DEPTH,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
+        include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = None,
+        frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
+        compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
+        reconnect: bool = True,
+        on_resync: Callable[[ScopeSnapshot], None] | None = None,
+    ) -> None:
+        self._client = client
+        self._scope = scope
+        self._limit = limit
+        self._depth: OddsDepth = depth
+        self._pool: Sequence[RequestDividendPool] | RequestDividendPool | None = pool
+        self._include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = (
+            include
+        )
+        self._frames = normalize_frames(frames)
+        self._compress: StreamCompression | None = validate_compression(
+            _resolve_compress(compress, client.stream_compression)
+        )
+        self._reconnect = reconnect
+        self._on_resync = on_resync
+        self._snapshot: ScopeSnapshot | None = None
+        self._stream: AsyncStream | None = None
+        self._start_cursor: str | None = None
+        self._resyncs = 0
+
+    @property
+    def snapshot(self) -> ScopeSnapshot:
+        """The current merged REST scope snapshot backing this watch."""
+        if self._snapshot is None:
+            raise RuntimeError("AsyncScopeWatch must be used as a context manager")
+        return self._snapshot
+
+    @property
+    def cursor(self) -> str | None:
+        return self._stream.cursor if self._stream is not None else None
+
+    @property
+    def trace_id(self) -> str | None:
+        return self._stream.trace_id if self._stream is not None else None
+
+    @property
+    def continuation(self) -> StreamContinuation | None:
+        return self._stream.continuation if self._stream is not None else None
+
+    async def _open(self, resync_token: str | None = None) -> None:
+        if self._stream is not None:
+            await self._stream.close()
+            self._stream = None
+        token = resync_token
+        while True:
+            snap = await self._client.snapshot_all(
+                self._scope,
+                limit=self._limit,
+                depth=self._depth,
+                pool=self._pool,
+                include=self._include,
+                resync_token=token,
+            )
+            stream = self._client.follow(
+                snap,
+                depth=self._depth,
+                frames=self._frames or None,
+                compress=self._compress,
+                reconnect=self._reconnect,
+            )
+            try:
+                await stream.__aenter__()
+            except ResyncRequired as resync:
+                await stream.close()
+                self._resyncs += 1
+                if not self._reconnect or self._resyncs > MAX_CONSECUTIVE_RESYNCS:
+                    raise
+                if self._resyncs > 1:
+                    await asyncio.sleep(_stream_backoff(self._resyncs - 1))
+                token = resync.resync_token
+                continue
+            self._snapshot = snap
+            self._stream = stream
+            self._start_cursor = snap.stream.cursor
+            return
+
+    async def close(self) -> None:
+        if self._stream is not None:
+            await self._stream.close()
+            self._stream = None
+
+    async def __aenter__(self) -> AsyncScopeWatch:
+        await self._open()
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        if self._stream is not None:
+            await self._stream.__aexit__(*exc)
+            self._stream = None
+
+    async def __aiter__(self) -> AsyncIterator[StreamFrame]:
+        if self._stream is None:
+            raise RuntimeError("AsyncScopeWatch must be used as a context manager")
+        while True:
+            try:
+                async for frame in self._stream:
+                    if isinstance(frame, SyncFrame) or (
+                        not isinstance(frame, ReadyFrame)
+                        and self._stream.cursor is not None
+                        and self._stream.cursor != self._start_cursor
+                    ):
+                        self._resyncs = 0
+                    yield frame
+                return
+            except ResyncRequired as resync:
+                self._resyncs += 1
+                if not self._reconnect or self._resyncs > MAX_CONSECUTIVE_RESYNCS:
+                    raise
+                if self._resyncs > 1:
+                    await asyncio.sleep(_stream_backoff(self._resyncs - 1))
+                await self._open(resync.resync_token)
+                if self._on_resync is not None:
+                    self._on_resync(self.snapshot)
+
+
 def _continuation_scope(stream: StreamContinuation) -> RacingScope:
     return RacingScope._from_continuation(
         sport=stream.sport,
@@ -1251,6 +1560,30 @@ class Betwatch:
             "/v2/events/snapshot", list_query(after=after, before=before), ScopeSnapshot
         )
 
+    def snapshot_all(
+        self,
+        scope: RacingScope,
+        /,
+        *,
+        limit: int | None = None,
+        depth: OddsDepth | None = None,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
+        include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = None,
+        resync_token: str | None = None,
+    ) -> ScopeSnapshot:
+        """Fetch every page of a scope snapshot and merge them into one `ScopeSnapshot`."""
+        snap = self.snapshot(
+            scope,
+            limit=limit,
+            depth=depth,
+            pool=pool,
+            include=include,
+            resync_token=resync_token,
+        )
+        while snap.next:
+            snap.merge(self.snapshot_page(after=snap.next))
+        return snap
+
     def follow(
         self,
         source: EventSnapshot | ScopeSnapshot | StreamContinuation,
@@ -1314,6 +1647,34 @@ class Betwatch:
             outcome=outcome,
             market_kind=market_kind,
             main_only=main_only,
+            depth=depth,
+            pool=pool,
+            include=include,
+            frames=frames,
+            compress=_resolve_compress(compress, self.stream_compression),
+            reconnect=reconnect,
+            on_resync=on_resync,
+        )
+
+    def watch_scope(
+        self,
+        scope: RacingScope,
+        /,
+        *,
+        limit: int | None = None,
+        depth: OddsDepth = DEFAULT_STREAM_DEPTH,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
+        include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = None,
+        frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
+        compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
+        reconnect: bool = True,
+        on_resync: Callable[[ScopeSnapshot], None] | None = None,
+    ) -> ScopeWatch:
+        """Snapshot every page of `scope` and follow its live stream with automatic resync."""
+        return ScopeWatch(
+            self,
+            scope,
+            limit=limit,
             depth=depth,
             pool=pool,
             include=include,
@@ -1506,6 +1867,30 @@ class AsyncBetwatch:
             "/v2/events/snapshot", list_query(after=after, before=before), ScopeSnapshot
         )
 
+    async def snapshot_all(
+        self,
+        scope: RacingScope,
+        /,
+        *,
+        limit: int | None = None,
+        depth: OddsDepth | None = None,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
+        include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = None,
+        resync_token: str | None = None,
+    ) -> ScopeSnapshot:
+        """Fetch every page of a scope snapshot and merge them into one `ScopeSnapshot`."""
+        snap = await self.snapshot(
+            scope,
+            limit=limit,
+            depth=depth,
+            pool=pool,
+            include=include,
+            resync_token=resync_token,
+        )
+        while snap.next:
+            snap.merge(await self.snapshot_page(after=snap.next))
+        return snap
+
     def follow(
         self,
         source: EventSnapshot | ScopeSnapshot | StreamContinuation,
@@ -1561,6 +1946,34 @@ class AsyncBetwatch:
             outcome=outcome,
             market_kind=market_kind,
             main_only=main_only,
+            depth=depth,
+            pool=pool,
+            include=include,
+            frames=frames,
+            compress=_resolve_compress(compress, self.stream_compression),
+            reconnect=reconnect,
+            on_resync=on_resync,
+        )
+
+    def watch_scope(
+        self,
+        scope: RacingScope,
+        /,
+        *,
+        limit: int | None = None,
+        depth: OddsDepth = DEFAULT_STREAM_DEPTH,
+        pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
+        include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = None,
+        frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
+        compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
+        reconnect: bool = True,
+        on_resync: Callable[[ScopeSnapshot], None] | None = None,
+    ) -> AsyncScopeWatch:
+        """Async twin of :meth:`Betwatch.watch_scope`."""
+        return AsyncScopeWatch(
+            self,
+            scope,
+            limit=limit,
             depth=depth,
             pool=pool,
             include=include,

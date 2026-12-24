@@ -1,15 +1,16 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import datetime
 from typing import Any, Self, TypeAlias
 
 import msgspec
 
 from .._compat import decode_json
-from .common import Model, to_records
+from .._odds_math import overround as _calc_overround
+from .common import Model
 from .competitor import CompetitorRef
-from .coverage import Coverage
+from .coverage import Coverage, ExchangeMarket
 from .entrant import Entrant
 from .enums import MarketKey, ResponseOddsDepth
 from .event import Event
@@ -38,6 +39,7 @@ __all__ = [
 
 OddsKey: TypeAlias = tuple[str, str, str, str]
 _BucketKey: TypeAlias = tuple[str, str, str]
+_EventMarketKey: TypeAlias = tuple[str, str]
 _SUSPEND_STATUSES = frozenset({"closed", "interim", "abandoned", "cancelled", "unknown"})
 
 
@@ -111,6 +113,21 @@ def _quote_allowed_by_event(quote: Odds, event: Event) -> bool:
     if event.status == "in_progress" and event.is_racing and quote.kind != "exchange":
         return False
     return True
+
+
+def _overround_from_quotes(quotes: Sequence[Odds]) -> float | None:
+    best_by_selection: dict[str, float] = {}
+    for quote in quotes:
+        price = _tradable_price(quote)
+        if price is None or price < 1.0:
+            continue
+        sel = quote.selection
+        prev = best_by_selection.get(sel)
+        if prev is None or price > prev:
+            best_by_selection[sel] = price
+    if not best_by_selection:
+        return None
+    return _calc_overround(list(best_by_selection.values()))
 
 
 def _tradable_price(quote: Odds) -> float | None:
@@ -314,10 +331,17 @@ class _IndexedOddsMixin:
 
     def _rebuild_odds_indexes(
         self,
-    ) -> tuple[dict[OddsKey, int], dict[_BucketKey, list[OddsKey]]]:
+    ) -> tuple[
+        dict[OddsKey, int],
+        dict[_BucketKey, list[OddsKey]],
+        dict[_EventMarketKey, list[OddsKey]],
+        dict[str, list[OddsKey]],
+    ]:
         items = self.odds
         primary: dict[OddsKey, int] = {}
         by_em: dict[_BucketKey, list[OddsKey]] = {}
+        by_ev_mkt: dict[_EventMarketKey, list[OddsKey]] = {}
+        by_event: dict[str, list[OddsKey]] = {}
         for i, item in enumerate(items):
             key = item.natural_key
             primary[key] = i
@@ -327,14 +351,27 @@ class _IndexedOddsMixin:
                 by_em[bucket_key] = [key]
             else:
                 bucket.append(key)
+            em_key = (item.event_id, item.market)
+            ev_mkt_bucket = by_ev_mkt.get(em_key)
+            if ev_mkt_bucket is None:
+                by_ev_mkt[em_key] = [key]
+            else:
+                ev_mkt_bucket.append(key)
+            ev_bucket = by_event.get(item.event_id)
+            if ev_bucket is None:
+                by_event[item.event_id] = [key]
+            else:
+                ev_bucket.append(key)
         d = _cache(self)
         d["odds"] = primary
         d["_odds_by_em"] = by_em
+        d["_odds_by_ev_mkt"] = by_ev_mkt
+        d["_odds_by_event"] = by_event
         d["_odds_list"] = items
         d["_odds_len"] = len(items)
         d["_odds_first"] = items[0].natural_key if items else None
         d["_odds_last"] = items[-1].natural_key if items else None
-        return primary, by_em
+        return primary, by_em, by_ev_mkt, by_event
 
     def _stamp_odds_meta(self, items: list[Odds]) -> None:
         d = _cache(self)
@@ -347,12 +384,21 @@ class _IndexedOddsMixin:
             d["_odds_first"] = None
             d["_odds_last"] = None
 
-    def _odds_indexes(self) -> tuple[dict[OddsKey, int], dict[_BucketKey, list[OddsKey]]]:
+    def _odds_indexes(
+        self,
+    ) -> tuple[
+        dict[OddsKey, int],
+        dict[_BucketKey, list[OddsKey]],
+        dict[_EventMarketKey, list[OddsKey]],
+        dict[str, list[OddsKey]],
+    ]:
         items = self.odds
         d = _cache(self)
         primary: dict[OddsKey, int] | None = d.get("odds")
         if (
             primary is None
+            or "_odds_by_ev_mkt" not in d
+            or "_odds_by_event" not in d
             or d.get("_odds_list") is not items
             or d.get("_odds_len") != len(items)
             or (
@@ -364,29 +410,45 @@ class _IndexedOddsMixin:
             )
         ):
             return self._rebuild_odds_indexes()
-        return primary, d["_odds_by_em"]
+        return primary, d["_odds_by_em"], d["_odds_by_ev_mkt"], d["_odds_by_event"]
+
+    def _resolve_keys(self, primary: dict[OddsKey, int], keys: list[OddsKey]) -> list[Odds] | None:
+        items = self.odds
+        n = len(items)
+        out: list[Odds] = []
+        for key in keys:
+            pos = primary.get(key)
+            if pos is None or pos >= n:
+                return None
+            quote = items[pos]
+            if quote.natural_key != key:
+                return None
+            out.append(quote)
+        return out
 
     def _bucket_quotes_for(self, event_id: str, selection: str, market: MarketKey) -> list[Odds]:
-        items = self.odds
-        primary, by_em = self._odds_indexes()
+        primary, by_em, _, _ = self._odds_indexes()
         bucket = by_em.get((event_id, selection, market))
         if not bucket:
             return []
-        n = len(items)
-        out: list[Odds] = []
-        for key in bucket:
-            pos = primary.get(key)
-            if pos is None or pos >= n:
-                primary, by_em = self._rebuild_odds_indexes()
-                bucket = by_em.get((event_id, selection, market))
-                return [items[primary[k]] for k in bucket] if bucket else []
-            quote = items[pos]
-            if quote.natural_key != key:
-                primary, by_em = self._rebuild_odds_indexes()
-                bucket = by_em.get((event_id, selection, market))
-                return [items[primary[k]] for k in bucket] if bucket else []
-            out.append(quote)
-        return out
+        resolved = self._resolve_keys(primary, bucket)
+        if resolved is not None:
+            return resolved
+        primary, by_em, _, _ = self._rebuild_odds_indexes()
+        bucket = by_em.get((event_id, selection, market))
+        return [self.odds[primary[k]] for k in bucket] if bucket else []
+
+    def _event_market_quotes_for(self, event_id: str, market: MarketKey) -> list[Odds]:
+        primary, _, by_ev_mkt, _ = self._odds_indexes()
+        bucket = by_ev_mkt.get((event_id, market))
+        if not bucket:
+            return []
+        resolved = self._resolve_keys(primary, bucket)
+        if resolved is not None:
+            return resolved
+        primary, _, by_ev_mkt, _ = self._rebuild_odds_indexes()
+        bucket = by_ev_mkt.get((event_id, market))
+        return [self.odds[primary[k]] for k in bucket] if bucket else []
 
     def _trim_to_top_depth(self) -> None:
         items = self.odds
@@ -396,7 +458,13 @@ class _IndexedOddsMixin:
                 items[i] = trimmed
         _cache(self)["_depth"] = "top"
 
-    def _upsert_odds_row(self, row: Odds, *, event: Event | None = None) -> bool:
+    def _upsert_odds_row(
+        self,
+        row: Odds,
+        *,
+        event: Event | None = None,
+        defer_meta: bool = False,
+    ) -> bool:
         items = self.odds
         d = _cache(self)
         withdrawn_revs: dict[OddsKey, str] = d.setdefault("_withdrawn_revs", {})
@@ -407,7 +475,7 @@ class _IndexedOddsMixin:
             if d.get("_depth") == "top":
                 row = _trim_odds_to_top(row)
         primary: dict[OddsKey, int] | None = d.get("odds")
-        if primary is not None and d.get("_odds_list") is items:
+        if primary is not None and d.get("_odds_list") is items and "_odds_by_event" in d:
             pos = primary.get(key)
             if pos is not None and pos < len(items) and items[pos].natural_key == key:
                 old = items[pos]
@@ -419,10 +487,10 @@ class _IndexedOddsMixin:
                     items[pos] = row
                     withdrawn_revs.pop(key, None)
                     return True
-        primary, by_em = self._odds_indexes()
+        primary, by_em, by_ev_mkt, by_event = self._odds_indexes()
         pos = primary.get(key)
         if pos is not None and (pos >= len(items) or items[pos].natural_key != key):
-            primary, by_em = self._rebuild_odds_indexes()
+            primary, by_em, by_ev_mkt, by_event = self._rebuild_odds_indexes()
             pos = primary.get(key)
 
         if row.status == "withdrawn":
@@ -448,10 +516,28 @@ class _IndexedOddsMixin:
                     pass
                 if not old_bucket:
                     del by_em[bucket_key]
+            em_key = (old.event_id, old.market)
+            old_ev_mkt = by_ev_mkt.get(em_key)
+            if old_ev_mkt is not None:
+                try:
+                    old_ev_mkt.remove(key)
+                except ValueError:
+                    pass
+                if not old_ev_mkt:
+                    del by_ev_mkt[em_key]
+            old_ev = by_event.get(old.event_id)
+            if old_ev is not None:
+                try:
+                    old_ev.remove(key)
+                except ValueError:
+                    pass
+                if not old_ev:
+                    del by_event[old.event_id]
             tomb_rev = row.rev or old.rev
             if tomb_rev:
                 withdrawn_revs[key] = tomb_rev
-            self._stamp_odds_meta(items)
+            if not defer_meta:
+                self._stamp_odds_meta(items)
             return True
 
         if pos is None:
@@ -466,8 +552,20 @@ class _IndexedOddsMixin:
                 by_em[bucket_key] = [key]
             else:
                 bucket.append(key)
+            em_key = (row.event_id, row.market)
+            ev_mkt_bucket = by_ev_mkt.get(em_key)
+            if ev_mkt_bucket is None:
+                by_ev_mkt[em_key] = [key]
+            else:
+                ev_mkt_bucket.append(key)
+            ev_bucket = by_event.get(row.event_id)
+            if ev_bucket is None:
+                by_event[row.event_id] = [key]
+            else:
+                ev_bucket.append(key)
             withdrawn_revs.pop(key, None)
-            self._stamp_odds_meta(items)
+            if not defer_meta:
+                self._stamp_odds_meta(items)
             return True
 
         old = items[pos]
@@ -477,18 +575,47 @@ class _IndexedOddsMixin:
             return False
         items[pos] = row
         withdrawn_revs.pop(key, None)
-        self._stamp_odds_meta(items)
+        if not defer_meta:
+            self._stamp_odds_meta(items)
         return True
 
     def _fold_odds_for_event(self, event: Event) -> bool:
-        changed = False
         items = self.odds
-        for i, quote in enumerate(items):
-            if quote.event_id != event.id:
-                continue
+        if not items:
+            return False
+        primary, _, _, by_event = self._odds_indexes()
+        keys = by_event.get(event.id)
+        if not keys:
+            return False
+        n = len(items)
+        changed = False
+        for key in keys:
+            pos = primary.get(key)
+            if pos is None or pos >= n or items[pos].natural_key != key:
+                primary, _, _, by_event = self._rebuild_odds_indexes()
+                keys = by_event.get(event.id) or []
+                return self._fold_event_keys(items, primary, keys, event)
+            quote = items[pos]
             folded = _fold_quote_for_event(quote, event)
             if folded != quote:
-                items[i] = folded
+                items[pos] = folded
+                changed = True
+        return changed
+
+    @staticmethod
+    def _fold_event_keys(
+        items: list[Odds],
+        primary: dict[OddsKey, int],
+        keys: list[OddsKey],
+        event: Event,
+    ) -> bool:
+        changed = False
+        for key in keys:
+            pos = primary[key]
+            quote = items[pos]
+            folded = _fold_quote_for_event(quote, event)
+            if folded != quote:
+                items[pos] = folded
                 changed = True
         return changed
 
@@ -579,12 +706,51 @@ class ScopeSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
             _upsert(self, "participants", participant, participant.id)
         for mkt in other.markets:
             _upsert(self, "markets", mkt, (mkt.event_id, mkt.market))
-        for quote in other.odds:
-            self._upsert_odds_row(quote, event=self._event_by_id(quote.event_id))
+        if other.odds:
+            self._odds_indexes()
+            for quote in other.odds:
+                self._upsert_odds_row(
+                    quote, event=self._event_by_id(quote.event_id), defer_meta=True
+                )
+            self._stamp_odds_meta(self.odds)
         for cov in other.coverage:
             _upsert_coverage(self, cov)
         self.next = other.next
         return self
+
+    def event_for(self, event_id: str) -> Event | None:
+        """O(1) lookup for an event in this scope."""
+        return self._event_by_id(event_id)
+
+    def entrant_for(self, entrant_id: str) -> Entrant | None:
+        """O(1) lookup for an entrant in this scope."""
+        return _entrant_by_id(self, entrant_id)
+
+    def active_entrants(self, event: Event | str) -> list[Entrant]:
+        """Eligible entrants (not scratched, vacant, or omitted) for one event."""
+        event_id = event.id if isinstance(event, Event) else event
+        return [e for e in self.entrants if e.event_id == event_id and _entrant_eligible(e)]
+
+    def market_for(self, event: Event | str, market: MarketKey) -> Market | None:
+        """O(1) lookup for a canonical market on one event."""
+        event_id = event.id if isinstance(event, Event) else event
+        items, _, pos = _lookup_pos(self, "markets", (event_id, market))
+        return items[pos] if pos is not None else None
+
+    def coverage_for(
+        self, event: Event | str, source: str, *, market: MarketKey = "win"
+    ) -> Coverage | None:
+        """O(1) lookup for one source's coverage on an event market."""
+        event_id = event.id if isinstance(event, Event) else event
+        items, _, pos = _lookup_pos(self, "coverage", (event_id, market, source))
+        return items[pos] if pos is not None else None
+
+    def exchange_market(
+        self, event: Event | str, *, market: MarketKey = "win", source: str = "betfair"
+    ) -> ExchangeMarket | None:
+        """O(1) lookup for hoisted exchange market metadata (`Coverage.exchange`)."""
+        cov = self.coverage_for(event, source, market=market)
+        return cov.exchange if cov is not None else None
 
     def quotes(
         self,
@@ -600,13 +766,13 @@ class ScopeSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
         event_id = event.id if isinstance(event, Event) else event
         ev = self._event_by_id(event_id) or (event if isinstance(event, Event) else None)
         sel = selection.id if isinstance(selection, Entrant) else selection
-        candidates = self._bucket_quotes_for(event_id, sel, market) if sel else self.odds
+        candidates = (
+            self._bucket_quotes_for(event_id, sel, market)
+            if sel
+            else self._event_market_quotes_for(event_id, market)
+        )
         out: list[Odds] = []
         for quote in candidates:
-            if quote.event_id != event_id:
-                continue
-            if not sel and quote.market != market:
-                continue
             if source and quote.source_id != source:
                 continue
             if not _quote_entrant_eligible(self, quote):
@@ -624,6 +790,86 @@ class ScopeSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
                     continue
             out.append(quote)
         return out
+
+    def best_price(
+        self,
+        event: Event | str,
+        selection: Entrant | str,
+        *,
+        market: MarketKey = "win",
+    ) -> float | None:
+        best: float | None = None
+        for quote in self.quotes(event, selection, market=market):
+            price = _tradable_price(quote)
+            if price is not None and (best is None or price > best):
+                best = price
+        return best
+
+    def lowest_price(
+        self,
+        event: Event | str,
+        selection: Entrant | str,
+        *,
+        market: MarketKey = "win",
+    ) -> float | None:
+        lowest: float | None = None
+        for quote in self.quotes(event, selection, market=market):
+            price = _tradable_price(quote)
+            if price is not None and (lowest is None or price < lowest):
+                lowest = price
+        return lowest
+
+    def best_lay(
+        self,
+        event: Event | str,
+        selection: Entrant | str,
+        *,
+        market: MarketKey = "win",
+    ) -> float | None:
+        """Lowest tradable exchange lay price across sources for `selection`."""
+        best: float | None = None
+        for quote in self.quotes(event, selection, market=market):
+            lay = quote.best_lay
+            if lay is not None and (best is None or lay < best):
+                best = lay
+        return best
+
+    def price(
+        self,
+        event: Event | str,
+        selection: Entrant | str,
+        source: str,
+        *,
+        market: MarketKey = "win",
+    ) -> float | None:
+        for quote in self.quotes(event, selection, market=market, source=source):
+            return _tradable_price(quote)
+        return None
+
+    def prices_by_source(
+        self,
+        event: Event | str,
+        selection: Entrant | str,
+        *,
+        market: MarketKey = "win",
+    ) -> dict[str, float]:
+        """Map `source_id -> tradable price` for `selection` in `market`."""
+        out: dict[str, float] = {}
+        for quote in self.quotes(event, selection, market=market):
+            price = _tradable_price(quote)
+            if price is not None:
+                out[quote.source_id] = price
+        return out
+
+    def market_overround(
+        self,
+        event: Event | str,
+        *,
+        market: MarketKey = "win",
+        source: str | None = None,
+    ) -> float | None:
+        """Market overround (`sum(1/p) - 1.0`) for `source`, or best-of-market when `source=None`."""
+        return _overround_from_quotes(self.quotes(event, market=market, source=source))
 
     def apply(self, frame: StreamFrame) -> bool:
         """Merge one live frame into this scope snapshot. Returns True if anything changed."""
@@ -649,16 +895,32 @@ class ScopeSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
             items, _, pos = _lookup_pos(self, "events", patch.id)
             if pos is None:
                 return False
-            updated = _patch_event(items[pos], patch)
+            old_event = items[pos]
+            updated = _patch_event(old_event, patch)
             if updated is None:
                 return False
             items[pos] = updated
-            self._fold_odds_for_event(updated)
+            if updated.status != old_event.status:
+                self._fold_odds_for_event(updated)
             return True
         return False
 
     def to_records(self) -> list[dict[str, Any]]:
-        return to_records(self.odds)
+        """One row per current odds quote, denormalized with event and runner names."""
+        if not self.odds:
+            return []
+        event_meta = {
+            ev.id: (ev.name, msgspec.to_builtins(ev.scheduled_start_at)) for ev in self.events
+        }
+        entrant_names = {entrant.id: entrant.name for entrant in self.entrants}
+        rows: list[dict[str, Any]] = msgspec.to_builtins(self.odds)
+        for quote, row in zip(self.odds, rows, strict=True):
+            meta = event_meta.get(quote.event_id)
+            if meta is not None:
+                row["eventName"], row["scheduledStartAt"] = meta
+            if quote.entrant_id is not None:
+                row["entrantName"] = entrant_names.get(quote.entrant_id)
+        return rows
 
 
 class EventSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
@@ -684,6 +946,31 @@ class EventSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
     odds: list[Odds] = []
     coverage: list[Coverage] = []
 
+    def active_entrants(self) -> list[Entrant]:
+        """Eligible entrants (not scratched, vacant, or omitted)."""
+        return [e for e in self.entrants if _entrant_eligible(e)]
+
+    def entrant_for(self, entrant_id: str) -> Entrant | None:
+        """O(1) lookup for an entrant on this card."""
+        return _entrant_by_id(self, entrant_id)
+
+    def market_for(self, market: MarketKey) -> Market | None:
+        """O(1) lookup for a canonical market on this card."""
+        items, _, pos = _lookup_pos(self, "markets", (self.event.id, market))
+        return items[pos] if pos is not None else None
+
+    def coverage_for(self, source: str, *, market: MarketKey = "win") -> Coverage | None:
+        """O(1) lookup for one source's coverage on `market`."""
+        items, _, pos = _lookup_pos(self, "coverage", (self.event.id, market, source))
+        return items[pos] if pos is not None else None
+
+    def exchange_market(
+        self, *, market: MarketKey = "win", source: str = "betfair"
+    ) -> ExchangeMarket | None:
+        """O(1) lookup for hoisted exchange market metadata (`Coverage.exchange`)."""
+        cov = self.coverage_for(source, market=market)
+        return cov.exchange if cov is not None else None
+
     def quotes(
         self,
         entrant: Entrant | str | None = None,
@@ -706,12 +993,12 @@ class EventSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
             return []
         selection = entrant.id if isinstance(entrant, Entrant) else entrant
         candidates = (
-            self._bucket_quotes_for(self.event.id, selection, market) if selection else self.odds
+            self._bucket_quotes_for(self.event.id, selection, market)
+            if selection
+            else self._event_market_quotes_for(self.event.id, market)
         )
         out: list[Odds] = []
         for quote in candidates:
-            if not selection and quote.market != market:
-                continue
             if source and quote.source_id != source:
                 continue
             if not _quote_entrant_eligible(self, quote):
@@ -751,6 +1038,22 @@ class EventSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
                 lowest = price
         return lowest
 
+    def best_lay(self, entrant: Entrant | str, *, market: MarketKey = "win") -> float | None:
+        """Lowest tradable exchange lay price across sources for `entrant`."""
+        if not _selection_eligible(self, entrant):
+            return None
+        selection = entrant.id if isinstance(entrant, Entrant) else entrant
+        best: float | None = None
+        for quote in self._bucket_quotes_for(self.event.id, selection, market):
+            if not _quote_entrant_eligible(self, quote):
+                continue
+            if not _is_tradable_quote(quote, self.event):
+                continue
+            lay = quote.best_lay
+            if lay is not None and (best is None or lay < best):
+                best = lay
+        return best
+
     def price(
         self, entrant: Entrant | str, source: str, *, market: MarketKey = "win"
     ) -> float | None:
@@ -766,6 +1069,30 @@ class EventSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
                 continue
             return _tradable_price(quote)
         return None
+
+    def prices_by_source(
+        self, entrant: Entrant | str, *, market: MarketKey = "win"
+    ) -> dict[str, float]:
+        """Map `source_id -> tradable price` for `entrant` in `market`."""
+        if not _selection_eligible(self, entrant):
+            return {}
+        selection = entrant.id if isinstance(entrant, Entrant) else entrant
+        out: dict[str, float] = {}
+        for quote in self._bucket_quotes_for(self.event.id, selection, market):
+            if not _quote_entrant_eligible(self, quote):
+                continue
+            if not _is_tradable_quote(quote, self.event):
+                continue
+            price = _tradable_price(quote)
+            if price is not None:
+                out[quote.source_id] = price
+        return out
+
+    def market_overround(
+        self, *, market: MarketKey = "win", source: str | None = None
+    ) -> float | None:
+        """Market overround (`sum(1/p) - 1.0`) for `source`, or best-of-market when `source=None`."""
+        return _overround_from_quotes(self.quotes(market=market, source=source))
 
     def apply(self, frame: StreamFrame) -> bool:
         """Merge one live frame into this card. Returns True if it changed anything.
@@ -809,11 +1136,13 @@ class EventSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
             patch = frame.data
             if patch.id != self.event.id:
                 return False
+            old_status = self.event.status
             updated = _patch_event(self.event, patch)
             if updated is None:
                 return False
             self.event = updated
-            self._fold_odds_for_event(updated)
+            if updated.status != old_status:
+                self._fold_odds_for_event(updated)
             return True
         return False
 

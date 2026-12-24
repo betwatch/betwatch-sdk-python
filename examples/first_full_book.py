@@ -10,7 +10,7 @@ Two ways, both shown here:
   every runner's price at `book.full_at`. Nothing to follow.
 * Live: snapshot the day, then follow it. Within
   one race a price frame always arrives before the coverage frame whose book it
-  completed, so on the first coverage frame with `book.status == "full"` the
+  completed, so on the first coverage frame with `book.full` (`True`) the
   prices already held *are* the full card (and `book.first_full` says the same).
 
     fnox exec --profile prod -- uv run examples/first_full_book.py
@@ -63,13 +63,9 @@ def day_scope(args: argparse.Namespace) -> RacingScope:
 
 def snapshot_day(
     client: Betwatch, scope: RacingScope, resync_token: str | None = None
-) -> tuple[ScopeSnapshot, list[ScopeSnapshot]]:
-    """Every page of the day. Each page carries the same `stream` to follow."""
-    first = client.snapshot(scope, include="firstFull", resync_token=resync_token)
-    pages = [first]
-    while pages[-1].next:
-        pages.append(client.snapshot_page(after=pages[-1].next))
-    return first, pages
+) -> ScopeSnapshot:
+    """Every page of the day merged into one `ScopeSnapshot` carrying `stream`."""
+    return client.snapshot_all(scope, include="firstFull", resync_token=resync_token)
 
 
 def record(row: Coverage, card: dict[str, float], how: str) -> None:
@@ -99,30 +95,28 @@ def main(argv: list[str] | None = None) -> None:
     # event -> entrant -> latest win price from the source
     prices: dict[str, dict[str, float]] = {}
 
-    def absorb(pages: list[ScopeSnapshot]) -> None:
-        for page in pages:
-            races.update(event.id for event in page.events)
-            for quote in page.odds:
-                if quote.entrant_id and quote.price is not None:
-                    prices.setdefault(quote.event_id, {})[quote.entrant_id] = quote.price
-            for row in page.coverage:
-                book = row.book
-                if book and book.full:
-                    if row.event_id not in recorded:
-                        recorded.add(row.event_id)
-                        record(row, prices.get(row.event_id, {}), "snapshot")
+    def absorb(snap: ScopeSnapshot) -> None:
+        races.update(event.id for event in snap.events)
+        for quote in snap.odds:
+            if quote.entrant_id and quote.price is not None:
+                prices.setdefault(quote.event_id, {})[quote.entrant_id] = quote.price
+        for row in snap.coverage:
+            book = row.book
+            if book and book.full:
+                if row.event_id not in recorded:
+                    recorded.add(row.event_id)
+                    record(row, prices.get(row.event_id, {}), "snapshot")
 
     with Betwatch() as client:
-        first, pages = snapshot_day(client, scope)
-        absorb(pages)
+        snap = snapshot_day(client, scope)
+        absorb(snap)
         if args.after:
             return
         while not races <= recorded:
             try:
                 # Only prices and coverage: event and entrant frames are skipped
-                # by the server and still advance the cursor. `follow()` sends
-                # the same request as `first.stream.url`.
-                with client.follow(first) as live:
+                # by the server and still advance the cursor.
+                with client.follow(snap, frames=("odds", "coverage")) as live:
                     for frame in live:
                         for quote in iter_odds(frame):
                             if quote.entrant_id and quote.price is not None:
@@ -148,8 +142,8 @@ def main(argv: list[str] | None = None) -> None:
                 # dead: snapshot again (passing the resync token, when the frame
                 # carries one, makes it free) and follow the new `stream`. Races
                 # that went full meanwhile come from `book.first_full` there.
-                first, pages = snapshot_day(client, scope, resync.resync_token)
-                absorb(pages)
+                snap = snapshot_day(client, scope, resync.resync_token)
+                absorb(snap)
             except KeyboardInterrupt:
                 return
 

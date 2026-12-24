@@ -28,7 +28,7 @@ pip install --pre betwatch
 ```
 
 `--pre` selects the 2.x beta. Pin the version you tested against, for example
-`betwatch==2.0.0b10`.
+`betwatch==2.0.0b11`.
 
 Python 3.11+. The only dependencies are `httpx`, `msgspec`, and `zstandard`
 (for `zstd` compression on REST and SSE out of the box).
@@ -257,6 +257,16 @@ the fastest way to stay current. Polling costs quota on every call.
 from betwatch import RacingScope
 
 scope = RacingScope(sport="thoroughbred", country="au", market="win")
+with client.watch_scope(scope) as live:    # snapshots all pages + auto-resyncs
+    snap = live.snapshot
+    for frame in live:
+        snap.apply(frame)
+```
+
+Or page explicitly while already streaming (every page shares the first page's
+stream position):
+
+```python
 snap = client.snapshot(scope, limit=10)    # first page of races, plus their prices
 with client.follow(snap) as live:          # live within seconds
     page = snap
