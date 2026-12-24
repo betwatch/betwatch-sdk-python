@@ -281,7 +281,9 @@ def _upsert_coverage(owner: Any, row: Coverage) -> bool:
     if _is_stale_rev(row.rev, existing.rev):
         return False
     updates: dict[str, Any] = {}
-    if (
+    if row.book is None and existing.book is not None:
+        updates["book"] = existing.book
+    elif (
         existing.book is not None
         and existing.book.first_full is not None
         and row.book is not None
@@ -774,8 +776,8 @@ class EventSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
           updates accepted), event-status folding, and `withdrawn` tombstone
           revision guards preventing resurrection by stale frames.
         - `CoverageFrame`: upserted by `(event_id, market, source_id)` with
-          monotonic `rev` fencing and preservation of `book.first_full` and
-          `exchange` metadata when omitted.
+          monotonic `rev` fencing and preservation of `book`, `book.first_full`,
+          and `exchange` metadata when omitted.
         - `MarketFrame`: upserted by `(event_id, market)`.
         - `EntrantFrame`: upserted by `id` with `updated_at` freshness guard,
           preserving `profile` and `notes`.

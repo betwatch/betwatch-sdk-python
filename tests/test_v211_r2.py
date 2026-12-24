@@ -1383,3 +1383,80 @@ def test_stream_continuation_depth_unknown_follow_trimming_and_scope_merge() -> 
         is True
     )
     assert p1.quotes("evt_2", "ent_2") == []
+
+
+def test_coverage_upsert_preserves_book_and_exchange_symmetrically() -> None:
+    raw = json.loads(_racing_snapshot_json())
+    raw["coverage"][1]["book"] = {
+        "active": 8,
+        "priced": 8,
+        "full": True,
+        "fullAt": "2026-12-24T01:00:00Z",
+        "firstFull": [
+            {
+                "entrantId": "ent_1",
+                "price": 3.35,
+                "observedAt": "2026-12-24T01:00:00Z",
+            }
+        ],
+    }
+    card = msgspec.json.decode(msgspec.json.encode(raw), type=EventSnapshot)
+
+    # 1. Live Betfair runner-tick CoverageFrame carries updated exchange.matched with book=None:
+    #    MUST update exchange.matched AND preserve book (8/8, full=True, first_full intact)!
+    runner_tick_cov = frame_for_event(
+        "coverage",
+        "c_bf1",
+        msgspec.json.encode(
+            {
+                "eventId": "evt_1",
+                "market": "win",
+                "sourceId": "betfair",
+                "status": "open",
+                "exchange": {
+                    "marketId": "1.234567890",
+                    "status": "open",
+                    "inPlay": True,
+                    "currency": "GBP",
+                    "matched": 512000.75,
+                },
+                "rev": "0000000000000021.0000000000000002",
+            }
+        ),
+    )
+    assert card.apply(runner_tick_cov) is True
+    bf_cov = next(c for c in card.coverage if c.source_id == "betfair")
+    assert bf_cov.exchange is not None
+    assert bf_cov.exchange.matched == 512000.75
+    assert bf_cov.exchange.in_play is True
+    assert bf_cov.book is not None
+    assert bf_cov.book.active == 8 and bf_cov.book.priced == 8 and bf_cov.book.full is True
+    assert bf_cov.book.first_full is not None and bf_cov.book.first_full[0].price == 3.35
+
+    # 2. Subsequent book-only CoverageFrame omits exchange and firstFull:
+    #    MUST update book counts AND preserve both first_full and exchange!
+    book_only_cov = frame_for_event(
+        "coverage",
+        "c_bf2",
+        msgspec.json.encode(
+            {
+                "eventId": "evt_1",
+                "market": "win",
+                "sourceId": "betfair",
+                "status": "open",
+                "book": {
+                    "active": 7,
+                    "priced": 7,
+                    "full": True,
+                    "fullAt": "2026-12-24T01:00:00Z",
+                },
+                "rev": "0000000000000021.0000000000000003",
+            }
+        ),
+    )
+    assert card.apply(book_only_cov) is True
+    bf_cov = next(c for c in card.coverage if c.source_id == "betfair")
+    assert bf_cov.book is not None
+    assert bf_cov.book.active == 7 and bf_cov.book.priced == 7 and bf_cov.book.full is True
+    assert bf_cov.book.first_full is not None and bf_cov.book.first_full[0].price == 3.35
+    assert bf_cov.exchange is not None and bf_cov.exchange.matched == 512000.75
