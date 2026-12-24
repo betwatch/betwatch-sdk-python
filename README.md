@@ -30,7 +30,7 @@ pip install --pre betwatch
 ```
 
 `--pre` selects the beta. Pin the version you tested against, for example
-`betwatch==2.0.0b10`.
+`betwatch==2026.12.24b1`.
 
 Python 3.11+. The only dependencies are `httpx`, `msgspec`, and `zstandard`
 (for `zstd` compression on REST and SSE out of the box).
