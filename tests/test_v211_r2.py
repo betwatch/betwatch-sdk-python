@@ -751,8 +751,16 @@ def test_events_summary_sources_filters_and_main_only() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append((request.url.path, dict(request.url.params)))
         if request.url.path == "/v2/sources":
-            return httpx.Response(200, content=sources_body, headers={"X-RateLimit-Cost": "1"})
-        return httpx.Response(200, content=summary_body, headers={"X-RateLimit-Cost": "1"})
+            return httpx.Response(
+                200,
+                content=sources_body,
+                headers={"X-RateLimit-Cost": "1", "X-API-Version": "2026.12.24.3"},
+            )
+        return httpx.Response(
+            200,
+            content=summary_body,
+            headers={"X-RateLimit-Cost": "1", "X-API-Version": "2026.12.24.3"},
+        )
 
     with Betwatch(
         api_key="test_key",
@@ -769,6 +777,7 @@ def test_events_summary_sources_filters_and_main_only() -> None:
         )
         src = client.sources.list(region="gb", kind="bookmaker", pricing_group="entain")
         assert client.rate_limit is not None and client.rate_limit.cost == 1
+        assert client.api_version == "2026.12.24.3"
         stream = client.stream(RacingScope(sport="soccer", main_only=True), snapshot="none")
         assert stream._params["mainOnly"] is True
 

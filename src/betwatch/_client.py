@@ -291,6 +291,7 @@ class Stream:
         self._client.rate_limit = (
             RateLimit.from_headers(response.headers) or self._client.rate_limit
         )
+        self._client.api_version = response.headers.get("x-api-version") or self._client.api_version
         self._connected_once = True
         return response
 
@@ -551,6 +552,7 @@ class AsyncStream:
         self._client.rate_limit = (
             RateLimit.from_headers(response.headers) or self._client.rate_limit
         )
+        self._client.api_version = response.headers.get("x-api-version") or self._client.api_version
         self._connected_once = True
         return response
 
@@ -1415,6 +1417,7 @@ class Betwatch:
         self.max_retries = max_retries
         self.stream_compression: StreamCompression | None = validate_compression(stream_compression)
         self.rate_limit: RateLimit | None = None
+        self.api_version: str | None = None
         self._headers = default_headers(self.api_key)
         resolved_timeout = _resolve_timeout(timeout)
         self._connect_timeout = (
@@ -1477,6 +1480,7 @@ class Betwatch:
                 time.sleep(transport_retry_delay(attempt))
                 continue
             self.rate_limit = RateLimit.from_headers(response.headers) or self.rate_limit
+            self.api_version = response.headers.get("x-api-version") or self.api_version
             error_body = safe_json(response) if response.status_code >= 400 else None
             if attempt < self.max_retries and should_retry_status(response, body=error_body):
                 retry_after = parse_retry_after(response)
@@ -1743,6 +1747,7 @@ class AsyncBetwatch:
         self.max_retries = max_retries
         self.stream_compression: StreamCompression | None = validate_compression(stream_compression)
         self.rate_limit: RateLimit | None = None
+        self.api_version: str | None = None
         self._headers = default_headers(self.api_key)
         resolved_timeout = _resolve_timeout(timeout)
         self._connect_timeout = (
@@ -1805,6 +1810,7 @@ class AsyncBetwatch:
                 await asyncio.sleep(transport_retry_delay(attempt))
                 continue
             self.rate_limit = RateLimit.from_headers(response.headers) or self.rate_limit
+            self.api_version = response.headers.get("x-api-version") or self.api_version
             error_body = safe_json(response) if response.status_code >= 400 else None
             if attempt < self.max_retries and should_retry_status(response, body=error_body):
                 retry_after = parse_retry_after(response)
