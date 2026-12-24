@@ -17,8 +17,10 @@ with Betwatch() as client:
         print(runner.number, runner.name, card.best_price(runner))
 ```
 
-> **Beta.** `2.x` targets the Betwatch Racing API `/v2` and is in public beta.
-> Pin the exact version; minor details may change before `2.0.0`. The `1.x`
+> **Beta.** This client targets the Betwatch Racing API `/v2` and is in public
+> beta. Pin the exact version; minor details may change before the stable
+> release. Versions after `2.0.0b10` are release dates: `2026.12.24b1` means
+> the first beta released on 24 December 2026. The `1.x`
 > GraphQL client (`get_races`) is a different API and is not compatible.
 
 ## Install
@@ -27,7 +29,7 @@ with Betwatch() as client:
 pip install --pre betwatch
 ```
 
-`--pre` selects the 2.x beta. Pin the version you tested against, for example
+`--pre` selects the beta. Pin the version you tested against, for example
 `betwatch==2.0.0b10`.
 
 Python 3.11+. The only dependencies are `httpx`, `msgspec`, and `zstandard`
@@ -106,7 +108,7 @@ Zero-wire-cost local formatters and margin helpers are built in:
 `to_american(3.2)`, `to_fractional(3.2)`, `implied_prob(3.2)`,
 `overround([1.91, 1.91])`, and `devig([1.3, 4.0], method="power")`.
 
-### Betfair results, tuple ladders, and price history (API 2.13)
+### Betfair results, tuple ladders, and price history (API 2026.12.24.3)
 
 Exchange quotes carry `quote.exchange` (`ExchangeRunner`) with `(price, size)`
 tuple ladders in `back` and `lay`, runner `matched` in major units of

@@ -2779,7 +2779,7 @@
   "info": {
     "description": "Racing and sports odds, prices, and results.\n\nAll endpoints are relative to this document's server URL and require an API key\nin the `X-API-Key` header. Errors are RFC 9457 problem documents carrying a\nstable `code` you can branch on. Collections are cursor-paginated:\nfollow `next` with `after` (either alone or alongside the same filters).\n\nThe intended workflow is snapshot, then follow: take current prices for the\nraces you care about with `GET /events/snapshot` (or one race with\n`GET /events/{id}/snapshot`, or compact comparisons with `GET /events/{id}/summary`),\nthen connect `GET /stream` with `snapshot=none` and the continuation's exact\nfilters and `cursor`. Apply ordered frames (fencing overlaps with monotonic\n`rev`) until the following `sync` frame before treating the REST baseline as\nreconciled. Quotes have no synthetic ID and are keyed by their natural composite\ntuple `(eventId, market, entrantId|outcomeKey, sourceId)`. Stream frames are\nunmetered, so following is cheaper and faster than polling.\n\nEmpty collections are always `[]`, never `null`.\n\nNew fields and new endpoints can appear without a new version. Ignore fields\nyou do not recognise.",
     "title": "Betwatch Racing API",
-    "version": "2.13.0"
+    "version": "2026.12.24.4"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2822,6 +2822,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -2894,6 +2900,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -2971,6 +2983,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -3040,6 +3058,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -3117,6 +3141,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -3186,6 +3216,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -3263,6 +3299,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -3332,6 +3374,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -3409,6 +3457,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -3478,6 +3532,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -3561,6 +3621,12 @@
                   "type": "integer"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -3630,6 +3696,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -3711,6 +3783,12 @@
                 "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-RateLimit-Cost": {
@@ -3817,6 +3895,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -3886,6 +3970,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -3963,6 +4053,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -4032,6 +4128,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -4109,6 +4211,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -4178,6 +4286,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -4255,6 +4369,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -4328,6 +4448,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -4397,6 +4523,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -4480,6 +4612,12 @@
                   "type": "integer"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -4549,6 +4687,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -4630,6 +4774,12 @@
                 "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-RateLimit-Cost": {
@@ -4752,6 +4902,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -4820,6 +4976,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -4897,6 +5059,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -4966,6 +5134,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -5043,6 +5217,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -5112,6 +5292,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -5189,6 +5375,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -5258,6 +5450,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -5335,6 +5533,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -5404,6 +5608,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -5487,6 +5697,12 @@
                   "type": "integer"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -5556,6 +5772,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -5637,6 +5859,12 @@
                 "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-RateLimit-Cost": {
@@ -5734,6 +5962,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -5803,6 +6037,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -5880,6 +6120,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -5949,6 +6195,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -6026,6 +6278,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -6095,6 +6353,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -6172,6 +6436,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -6245,6 +6515,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -6314,6 +6590,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -6397,6 +6679,12 @@
                   "type": "integer"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -6466,6 +6754,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -6547,6 +6841,12 @@
                 "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-RateLimit-Cost": {
@@ -6663,6 +6963,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -6731,6 +7037,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -6808,6 +7120,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -6877,6 +7195,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -6954,6 +7278,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -7023,6 +7353,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -7100,6 +7436,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -7169,6 +7511,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -7246,6 +7594,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -7315,6 +7669,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -7398,6 +7758,12 @@
                   "type": "integer"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -7467,6 +7833,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -7548,6 +7920,12 @@
                 "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-RateLimit-Cost": {
@@ -7699,6 +8077,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -7767,6 +8151,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -7844,6 +8234,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -7913,6 +8309,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -7990,6 +8392,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -8059,6 +8467,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -8136,6 +8550,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -8205,6 +8625,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -8282,6 +8708,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -8351,6 +8783,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -8434,6 +8872,12 @@
                   "type": "integer"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -8503,6 +8947,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -8584,6 +9034,12 @@
                 "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-RateLimit-Cost": {
@@ -8855,6 +9311,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -8923,6 +9385,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -9000,6 +9468,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -9069,6 +9543,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -9146,6 +9626,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -9215,6 +9701,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -9292,6 +9784,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -9361,6 +9859,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -9438,6 +9942,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -9507,6 +10017,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -9590,6 +10106,12 @@
                   "type": "integer"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -9659,6 +10181,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -9740,6 +10268,12 @@
                 "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-RateLimit-Cost": {
@@ -9872,6 +10406,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -9940,6 +10480,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -10017,6 +10563,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -10086,6 +10638,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -10163,6 +10721,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -10232,6 +10796,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -10309,6 +10879,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -10378,6 +10954,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -10455,6 +11037,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -10524,6 +11112,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -10607,6 +11201,12 @@
                   "type": "integer"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -10676,6 +11276,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -10757,6 +11363,12 @@
                 "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-RateLimit-Cost": {
@@ -11040,6 +11652,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -11108,6 +11726,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -11185,6 +11809,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -11254,6 +11884,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -11331,6 +11967,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -11400,6 +12042,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -11477,6 +12125,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -11546,6 +12200,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -11623,6 +12283,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -11692,6 +12358,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -11775,6 +12447,12 @@
                   "type": "integer"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -11844,6 +12522,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -11925,6 +12609,12 @@
                 "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-RateLimit-Cost": {
@@ -12267,6 +12957,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -12335,6 +13031,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -12412,6 +13114,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -12481,6 +13189,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -12558,6 +13272,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -12627,6 +13347,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -12704,6 +13430,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -12773,6 +13505,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -12850,6 +13588,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -12923,6 +13667,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -12992,6 +13742,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -13075,6 +13831,12 @@
                   "type": "integer"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -13144,6 +13906,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -13225,6 +13993,12 @@
                 "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-RateLimit-Cost": {
@@ -13378,6 +14152,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -13446,6 +14226,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -13523,6 +14309,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -13592,6 +14384,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -13669,6 +14467,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -13738,6 +14542,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -13815,6 +14625,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -13884,6 +14700,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -13961,6 +14783,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -14030,6 +14858,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -14113,6 +14947,12 @@
                   "type": "integer"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -14182,6 +15022,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -14263,6 +15109,12 @@
                 "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-RateLimit-Cost": {
@@ -14493,6 +15345,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -14561,6 +15419,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -14638,6 +15502,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -14707,6 +15577,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -14784,6 +15660,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -14853,6 +15735,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -14930,6 +15818,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -14999,6 +15893,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -15076,6 +15976,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -15149,6 +16055,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -15218,6 +16130,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -15301,6 +16219,12 @@
                   "type": "integer"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -15370,6 +16294,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -15451,6 +16381,12 @@
                 "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-RateLimit-Cost": {
@@ -15687,6 +16623,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -15755,6 +16697,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -15832,6 +16780,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -15901,6 +16855,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -15978,6 +16938,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -16047,6 +17013,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -16124,6 +17096,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -16193,6 +17171,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -16270,6 +17254,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -16339,6 +17329,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -16422,6 +17418,12 @@
                   "type": "integer"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -16491,6 +17493,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -16572,6 +17580,12 @@
                 "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-RateLimit-Cost": {
@@ -16805,6 +17819,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -16873,6 +17893,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -16950,6 +17976,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -17019,6 +18051,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -17096,6 +18134,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -17165,6 +18209,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -17242,6 +18292,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -17311,6 +18367,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -17388,6 +18450,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -17457,6 +18525,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -17540,6 +18614,12 @@
                   "type": "integer"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -17609,6 +18689,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -17690,6 +18776,12 @@
                 "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-RateLimit-Cost": {
@@ -17821,6 +18913,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -17889,6 +18987,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -17966,6 +19070,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -18035,6 +19145,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -18112,6 +19228,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -18181,6 +19303,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -18258,6 +19386,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -18327,6 +19461,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -18404,6 +19544,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -18473,6 +19619,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -18556,6 +19708,12 @@
                   "type": "integer"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -18625,6 +19783,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -18706,6 +19870,12 @@
                 "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-RateLimit-Cost": {
@@ -19077,6 +20247,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -19145,6 +20321,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -19222,6 +20404,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -19291,6 +20479,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -19368,6 +20562,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -19437,6 +20637,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -19514,6 +20720,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -19583,6 +20795,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -19660,6 +20878,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -19729,6 +20953,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -19812,6 +21042,12 @@
                   "type": "integer"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -19881,6 +21117,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -19962,6 +21204,12 @@
                 "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-RateLimit-Cost": {
@@ -20177,6 +21425,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -20245,6 +21499,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -20322,6 +21582,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -20391,6 +21657,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -20468,6 +21740,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -20537,6 +21815,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -20614,6 +21898,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -20683,6 +21973,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -20760,6 +22056,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -20829,6 +22131,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -20912,6 +22220,12 @@
                   "type": "integer"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -20981,6 +22295,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -21062,6 +22382,12 @@
                 "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-RateLimit-Cost": {
@@ -22030,6 +23356,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -22098,6 +23430,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -22175,6 +23513,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -22244,6 +23588,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -22321,6 +23671,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -22390,6 +23746,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -22467,6 +23829,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -22536,6 +23904,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -22613,6 +23987,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -22682,6 +24062,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -22765,6 +24151,12 @@
                   "type": "integer"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -22834,6 +24226,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -22915,6 +24313,12 @@
                 "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-RateLimit-Cost": {
@@ -23031,6 +24435,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -23099,6 +24509,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -23176,6 +24592,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -23245,6 +24667,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -23322,6 +24750,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -23391,6 +24825,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -23468,6 +24908,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -23537,6 +24983,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -23614,6 +25066,12 @@
                   "type": "string"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -23683,6 +25141,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -23766,6 +25230,12 @@
                   "type": "integer"
                 }
               },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Cost": {
                 "description": "Request units charged for this response (0 when waived or refunded).",
                 "schema": {
@@ -23835,6 +25305,12 @@
               },
               "RateLimit-Policy": {
                 "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
                 "schema": {
                   "type": "string"
                 }
@@ -23916,6 +25392,12 @@
                 "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as `YYYY.M.D.N`: the release date plus that day's release number. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-RateLimit-Cost": {

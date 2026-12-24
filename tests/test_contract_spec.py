@@ -107,8 +107,8 @@ def test_problem_members_the_sdk_reads_are_all_in_the_contract(spec: dict[str, A
 
 
 # Declared on responses but not budgets: the SDK sends neither If-None-Match
-# nor `compress`, so it never needs these.
-_NON_BUDGET_HEADERS = {"ETag", "Content-Encoding"}
+# nor `compress`, and does not branch on the API version, so it never needs these.
+_NON_BUDGET_HEADERS = {"ETag", "Content-Encoding", "X-API-Version"}
 
 
 def _declared_headers(spec: dict[str, Any]) -> dict[str, set[str]]:
