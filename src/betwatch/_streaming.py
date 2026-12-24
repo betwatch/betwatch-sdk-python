@@ -164,11 +164,15 @@ _CONTROL_DECODERS: dict[type[Any], msgspec.json.Decoder[Any]] = {
 
 
 def _control(sse: ServerSentEvent, model: type[Any]) -> Any:
+    raw = sse.raw or b"{}"
     try:
         decoder = _CONTROL_DECODERS.get(model)
         if decoder is not None:
-            return decoder.decode(sse.raw or b"{}")
-        return decode_json(sse.raw or b"{}", model)
+            try:
+                return decoder.decode(raw)
+            except msgspec.ValidationError:
+                return decode_json(raw, model)
+        return decode_json(raw, model)
     except (msgspec.DecodeError, msgspec.ValidationError) as exc:
         raise StreamDecodeError(sse.event or "", sse.id, exc) from exc
 

@@ -9,7 +9,7 @@ from .enums import (
     RACING_SPORTS,
     DividendPool,
     EventStatus,
-    ParticipantModel,
+    FixtureFormat,
     ResultState,
     Sport,
     Surface,
@@ -19,7 +19,7 @@ from .page import Page
 
 class Dividend(Model):
     pool: DividendPool
-    amount_cents: int
+    amount: float
     currency: str
     source_id: str
     entrant_ids: list[str] = []
@@ -45,12 +45,11 @@ class EventResult(Model):
     field_size: int | None = None
     positions_reported: int | None = None
     completeness: str = "unknown"
-    changed_at: datetime | None = None
     updated_at: datetime | None = None
 
 
 class EventRacing(Model):
-    """Core race metadata (populated on racing events)."""
+    """Race metadata (populated on racing events)."""
 
     race_number: int = 0
     distance_meters: int | None = None
@@ -58,16 +57,10 @@ class EventRacing(Model):
     rail_position: str | None = None
     weather: str | None = None
     class_conditions: str | None = None
-
-
-class EventEnrichment(Model):
-    """Static race enrichment attached only with `include="enrichment"` on REST."""
-
     race_class: str | None = None
     surface: Surface | None = None
     places_paid: int | None = None
     prize_money: Money | None = None
-    dividends: list[Dividend] = []
 
 
 class CompetitionRef(Model):
@@ -82,7 +75,7 @@ class CompetitionRef(Model):
 class EventFixture(Model):
     """Fixture metadata (populated on sports events)."""
 
-    participant_model: ParticipantModel
+    format: FixtureFormat
     competition: CompetitionRef
     home_id: str | None = None
     away_id: str | None = None
@@ -92,7 +85,7 @@ class EventFixture(Model):
 class EventLink(Model):
     source_id: str
     url: str | None = None
-    native_ids: list[str] = []
+    external_ids: list[str] = []
 
 
 class Event(Model):
@@ -106,7 +99,7 @@ class Event(Model):
     meeting_id: str | None = None
     racing: EventRacing | None = None
     fixture: EventFixture | None = None
-    enrichment: EventEnrichment | None = None
+    dividends: list[Dividend] = []
     result: EventResult | None = None
     coverage: list[Coverage] | None = None
     updated_at: datetime | None = None

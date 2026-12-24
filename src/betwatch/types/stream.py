@@ -10,7 +10,7 @@ from .._compat import unknown_value_coercer
 from .common import Model
 from .coverage import Coverage
 from .entrant import Entrant
-from .enums import EventStatus, MarketKey
+from .enums import EventStatus, MarketKey, ResyncReason
 from .event import EventResult
 from .market import Market
 from .odds import Odds
@@ -34,7 +34,7 @@ class StreamCursor(Model):
 
 
 class StreamResync(Model):
-    reason: str
+    reason: ResyncReason
     resync_token: str | None = None
 
 

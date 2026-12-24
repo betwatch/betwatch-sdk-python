@@ -100,15 +100,6 @@ class ResultStates:
     UNKNOWN: Final = "unknown"
 
 
-EntryState: TypeAlias = Literal["listed", "omitted", "unknown"]
-
-
-class EntryStates:
-    LISTED: Final = "listed"
-    OMITTED: Final = "omitted"
-    UNKNOWN: Final = "unknown"
-
-
 DeductionKind: TypeAlias = Literal["official", "unanimous", "range", "unknown"]
 
 
@@ -130,6 +121,16 @@ class SourceKinds:
     UNKNOWN: Final = "unknown"
 
 
+SourceStatus: TypeAlias = Literal["active", "inactive", "unknown"]
+
+
+class SourceStatuses:
+    ACTIVE: Final = "active"
+    INACTIVE: Final = "inactive"
+    UNKNOWN: Final = "unknown"
+
+
+RequestPriceKind: TypeAlias = Literal["fixed", "tote", "exchange"]
 PriceKind: TypeAlias = Literal["fixed", "tote", "exchange", "unknown"]
 
 
@@ -140,12 +141,20 @@ class PriceKinds:
     UNKNOWN: Final = "unknown"
 
 
-ConfirmationState: TypeAlias = Literal["confirmed", "unconfirmed", "unknown"]
+ResyncReason: TypeAlias = Literal[
+    "entity_merged",
+    "stream_reset",
+    "scope_changed",
+    "cursor_expired",
+    "unknown",
+]
 
 
-class ConfirmationStates:
-    CONFIRMED: Final = "confirmed"
-    UNCONFIRMED: Final = "unconfirmed"
+class ResyncReasons:
+    ENTITY_MERGED: Final = "entity_merged"
+    STREAM_RESET: Final = "stream_reset"
+    SCOPE_CHANGED: Final = "scope_changed"
+    CURSOR_EXPIRED: Final = "cursor_expired"
     UNKNOWN: Final = "unknown"
 
 
@@ -159,10 +168,10 @@ class CompetitorKinds:
     UNKNOWN: Final = "unknown"
 
 
-ParticipantModel: TypeAlias = Literal["teams", "head_to_head", "field", "unknown"]
+FixtureFormat: TypeAlias = Literal["teams", "head_to_head", "field", "unknown"]
 
 
-class ParticipantModels:
+class FixtureFormats:
     TEAMS: Final = "teams"
     HEAD_TO_HEAD: Final = "head_to_head"
     FIELD: Final = "field"
@@ -173,7 +182,8 @@ MarketSubjectKind: TypeAlias = Literal["team", "player", "unknown"]
 MarketSubjectSide: TypeAlias = Literal["home", "away", "unknown"]
 
 
-# Racing markets are "win" / "place"; sports markets use canonical MarketSpec keys.
+# Racing markets are "win" / "place"; sports markets use canonical keys like
+# "match_result", "handicap:-0.5", "total:2.5", "player_prop:points:24.5:lebron_james".
 RequestMarket: TypeAlias = str
 MarketKey: TypeAlias = str
 
@@ -194,33 +204,24 @@ class MarketStates:
     UNKNOWN: Final = "unknown"
 
 
-OddsState: TypeAlias = Literal["available", "suspended", "withdrawn", "settled", "unknown"]
+OddsStatus: TypeAlias = Literal["open", "suspended", "withdrawn", "settled", "unknown"]
 
 
-class OddsStates:
-    AVAILABLE: Final = "available"
+class OddsStatuses:
+    OPEN: Final = "open"
     SUSPENDED: Final = "suspended"
     WITHDRAWN: Final = "withdrawn"
     SETTLED: Final = "settled"
     UNKNOWN: Final = "unknown"
 
 
-CoverageState: TypeAlias = Literal["unknown", "priced", "unpriced"]
+CoverageStatus: TypeAlias = Literal["open", "suspended", "closed", "unknown"]
 
 
-class CoverageStates:
-    UNKNOWN: Final = "unknown"
-    PRICED: Final = "priced"
-    UNPRICED: Final = "unpriced"
-
-
-CoverageBookStatus: TypeAlias = Literal["unpriced", "partial", "full", "unknown"]
-
-
-class CoverageBookStatuses:
-    UNPRICED: Final = "unpriced"
-    PARTIAL: Final = "partial"
-    FULL: Final = "full"
+class CoverageStatuses:
+    OPEN: Final = "open"
+    SUSPENDED: Final = "suspended"
+    CLOSED: Final = "closed"
     UNKNOWN: Final = "unknown"
 
 
@@ -280,10 +281,15 @@ class DividendPools:
     UNKNOWN: Final = "unknown"
 
 
-IncludeFlag: TypeAlias = Literal["coverage", "enrichment", "history", "firstFull"]
-EventIncludeFlag: TypeAlias = Literal["coverage", "enrichment", "firstFull"]
-SummaryIncludeFlag: TypeAlias = Literal["coverage", "enrichment", "firstFull"]
-EntrantIncludeFlag: TypeAlias = Literal["enrichment"]
+IncludeFlag: TypeAlias = Literal[
+    "coverage", "dividends", "profile", "notes", "history", "firstFull"
+]
+EventIncludeFlag: TypeAlias = Literal["coverage", "dividends", "firstFull"]
+ScopeSnapshotIncludeFlag: TypeAlias = Literal[
+    "coverage", "dividends", "profile", "notes", "firstFull"
+]
+SummaryIncludeFlag: TypeAlias = Literal["coverage", "dividends", "profile", "notes", "firstFull"]
+EntrantIncludeFlag: TypeAlias = Literal["profile", "notes"]
 MeetingIncludeFlag: TypeAlias = Literal["events"]
 OddsIncludeFlag: TypeAlias = Literal["history", "settled", "coverage", "firstFull"]
 SourceIncludeFlag: TypeAlias = Literal["firstFull"]
@@ -292,7 +298,9 @@ OddsDepth: TypeAlias = Literal["full", "top"]
 
 class IncludeFlags:
     COVERAGE: Final = "coverage"
-    ENRICHMENT: Final = "enrichment"
+    DIVIDENDS: Final = "dividends"
+    PROFILE: Final = "profile"
+    NOTES: Final = "notes"
     FIRST_FULL: Final = "firstFull"
     HISTORY: Final = "history"
     SETTLED: Final = "settled"
@@ -329,21 +337,17 @@ StreamCompression: TypeAlias = Literal["gzip", "zstd"]
 class BudgetHeaders:
     """Response headers carrying the two budgets, as declared by the contract.
 
-    Every `/v2` response declares all seven; `RETRY_AFTER` is additionally
-    declared on 429 and 503. `MONTHLY_RESET` is an RFC 3339 instant — the rest
-    are integers, and `RESET` is *seconds remaining*, not a timestamp.
-
-    `RATELIMIT` and `RATELIMIT_POLICY` are the IETF
-    draft-ietf-httpapi-ratelimit-headers form of the same two budgets. They
-    repeat the `X-RateLimit-*` values, so `RateLimit` reads the latter only.
-
-    Names live here rather than inline so there is one place to reconcile with
-    `openapi.json`, which `tests/test_contract_spec.py` does.
+    Every `/v2` response declares the rate-limit headers; `COST` reports the
+    quota units charged by metered REST calls (`0` waived, `1` standard, `2`
+    with `include=history`); `RETRY_AFTER` is declared on 429 and 503.
+    `MONTHLY_RESET` is an RFC 3339 instant — the rest are integers, and `RESET`
+    is *seconds remaining*, not a timestamp.
     """
 
     LIMIT: Final[str] = "X-RateLimit-Limit"
     REMAINING: Final[str] = "X-RateLimit-Remaining"
     RESET: Final[str] = "X-RateLimit-Reset"
+    COST: Final[str] = "X-RateLimit-Cost"
     MONTHLY_LIMIT: Final[str] = "X-RateLimit-Monthly-Limit"
     MONTHLY_USED: Final[str] = "X-RateLimit-Monthly-Used"
     MONTHLY_REMAINING: Final[str] = "X-RateLimit-Monthly-Remaining"

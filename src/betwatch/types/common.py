@@ -61,7 +61,7 @@ PriceLevel: TypeAlias = tuple[float, float]
 
 
 class Money(Model):
-    amount_cents: int
+    amount: float
     currency: str
 
 

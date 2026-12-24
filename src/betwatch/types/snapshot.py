@@ -59,7 +59,7 @@ def _tradable_price(quote: Odds) -> float | None:
 
 
 def _is_tradable_quote(quote: Odds, event: Event) -> bool:
-    if quote.state != "available" or quote.confirmation not in (None, "confirmed"):
+    if quote.status != "open":
         return False
     if not _quote_allowed_by_event(quote, event):
         return False
@@ -69,7 +69,7 @@ def _is_tradable_quote(quote: Odds, event: Event) -> bool:
 
 
 def _fold_quote_for_event(quote: Odds, event: Event) -> Odds:
-    if quote.state != "available":
+    if quote.status != "open":
         return quote
     status = event.status
     if status == "in_progress":
@@ -77,9 +77,9 @@ def _fold_quote_for_event(quote: Odds, event: Event) -> Odds:
             return quote
         if quote.price is not None:
             return msgspec.structs.replace(
-                quote, state="suspended", price=None, last_price=quote.price
+                quote, status="suspended", price=None, last_price=quote.price
             )
-        return msgspec.structs.replace(quote, state="suspended")
+        return msgspec.structs.replace(quote, status="suspended")
     if status in _SUSPEND_STATUSES:
         if quote.kind == "exchange" or quote.exchange is not None:
             ex = (
@@ -87,12 +87,12 @@ def _fold_quote_for_event(quote: Odds, event: Event) -> Odds:
                 if quote.exchange is not None
                 else None
             )
-            return msgspec.structs.replace(quote, state="suspended", exchange=ex)
+            return msgspec.structs.replace(quote, status="suspended", exchange=ex)
         if quote.price is not None:
             return msgspec.structs.replace(
-                quote, state="suspended", price=None, last_price=quote.price
+                quote, status="suspended", price=None, last_price=quote.price
             )
-        return msgspec.structs.replace(quote, state="suspended")
+        return msgspec.structs.replace(quote, status="suspended")
     if status == "final":
         if quote.kind == "exchange" or quote.exchange is not None:
             ex = (
@@ -100,18 +100,15 @@ def _fold_quote_for_event(quote: Odds, event: Event) -> Odds:
                 if quote.exchange is not None
                 else None
             )
-            return msgspec.structs.replace(
-                quote, state="settled", confirmation="unconfirmed", exchange=ex
-            )
+            return msgspec.structs.replace(quote, status="settled", exchange=ex)
         if quote.price is not None:
             return msgspec.structs.replace(
                 quote,
-                state="settled",
-                confirmation="unconfirmed",
+                status="settled",
                 price=None,
                 last_price=quote.price,
             )
-        return msgspec.structs.replace(quote, state="settled", confirmation="unconfirmed")
+        return msgspec.structs.replace(quote, status="settled")
     return quote
 
 
@@ -177,8 +174,13 @@ def _upsert_entrant(owner: Any, row: Entrant) -> bool:
         items.append(row)
         return True
     existing: Entrant = items[pos]
-    if row.enrichment is None and existing.enrichment is not None:
-        row = msgspec.structs.replace(row, enrichment=existing.enrichment)
+    updates: dict[str, Any] = {}
+    if row.profile is None and existing.profile is not None:
+        updates["profile"] = existing.profile
+    if row.notes is None and existing.notes is not None:
+        updates["notes"] = existing.notes
+    if updates:
+        row = msgspec.structs.replace(row, **updates)
     if existing == row:
         return False
     items[pos] = row
@@ -312,7 +314,7 @@ class _IndexedOddsMixin:
                 old = items[pos]
                 if _is_stale_rev(row.rev, old.rev):
                     return False
-                if row.state != "withdrawn":
+                if row.status != "withdrawn":
                     if old == row:
                         return False
                     items[pos] = row
@@ -324,7 +326,7 @@ class _IndexedOddsMixin:
             primary, by_em = self._rebuild_odds_indexes()
             pos = primary.get(key)
 
-        if row.state == "withdrawn":
+        if row.status == "withdrawn":
             if pos is None:
                 tomb_rev = tombstone_revs.get(key)
                 if row.rev and not _is_stale_rev(row.rev, tomb_rev):
@@ -415,6 +417,7 @@ class StreamContinuation(Model):
     market: list[str] = []
     outcome: list[str] = []
     market_kind: list[str] = []
+    main_only: bool = False
     entrant: list[str] = []
     start_from: str | None = None
     start_to: str | None = None
@@ -491,7 +494,7 @@ class ScopeSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
                 if not _is_tradable_quote(quote, ev):
                     continue
             else:
-                if quote.state != "available" or quote.confirmation not in (None, "confirmed"):
+                if quote.status != "open":
                     continue
                 if quote.kind == "exchange":
                     if quote.best_back is None and quote.best_lay is None:
@@ -633,7 +636,7 @@ class EventSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
         - `CoverageFrame`: upserted by `(event_id, market, source_id)` with
           monotonic `rev` fencing and once-only `book.first_full` preservation.
         - `MarketFrame`: upserted by `(event_id, market)`.
-        - `EntrantFrame`: upserted by `id`, preserving `enrichment`.
+        - `EntrantFrame`: upserted by `id`, preserving `profile` and `notes`.
         - `EventFrame`: updates `status`, `scheduled_start_at`, `actual_start_at`,
           `result`, `updated_at`, and folds held quote states according to event
           domain (`racing` vs `fixture`).

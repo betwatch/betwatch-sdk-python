@@ -355,7 +355,7 @@ class ResyncRequired(BetwatchError):
     Do not reconnect with the old cursor. Take a new snapshot, then
     `client.follow(snapshot)`.
 
-    A `canonical_merge` resync may carry `resync_token`. Pass it as
+    An `entity_merged` resync may carry `resync_token`. Pass it as
     `resync_token=` on that re-snapshot and it is not charged, provided the
     snapshot is no wider than the stream that issued it. `watch()` does this.
     """

@@ -13,14 +13,14 @@ def test_event_round_trips_camel_json_and_dumps_for_pandas() -> None:
         b'{"id":"evt_1","sport":"thoroughbred","name":"R1",'
         b'"scheduledStartAt":"2026-08-14T04:00:00Z",'
         b'"status":"open","venueId":"ven_1","meetingId":"mtg_1","racing":{"raceNumber":1},'
-        b'"links":[{"sourceId":"palmerbet","nativeIds":["uuid"]}],'
+        b'"links":[{"sourceId":"palmerbet","externalIds":["uuid"]}],'
         b'"updatedAt":"2026-08-14T03:00:00Z"}'
     )
     event = msgspec.json.decode(raw, type=Event)
     assert event.id == "evt_1"
     assert event.scheduled_start_at == datetime(2026, 8, 14, 4, 0, tzinfo=UTC)
     assert event.racing is not None and event.racing.race_number == 1
-    assert event.links[0].native_ids == ["uuid"] and event.links[0].url is None
+    assert event.links[0].external_ids == ["uuid"] and event.links[0].url is None
     dumped = event.to_dict()
     assert dumped["id"] == "evt_1"
     assert dumped["venueId"] == "ven_1"
@@ -179,10 +179,10 @@ def test_snapshot_price_helpers() -> None:
         b'"markets":[],'
         b'"odds":[{"eventId":"evt_1","market":"win",'
         b'"sourceId":"sportsbet","kind":"fixed",'
-        b'"state":"available","confirmation":"confirmed","price":3.2,"entrantId":"ent_1"},'
+        b'"status":"open","price":3.2,"entrantId":"ent_1"},'
         b'{"eventId":"evt_1","market":"win",'
         b'"sourceId":"tab","kind":"fixed",'
-        b'"state":"available","confirmation":"confirmed","price":2.8,"entrantId":"ent_1"}],'
+        b'"status":"open","price":2.8,"entrantId":"ent_1"}],'
         b'"coverage":[]}',
         type=EventSnapshot,
     )
@@ -195,7 +195,7 @@ def test_snapshot_price_helpers() -> None:
 
 
 def test_racing_and_exchange_fields_decode_v211_r2() -> None:
-    """Scratching, gear, enrichment, and tuple-ladder Betfair fields decode cleanly."""
+    """Scratching, gear, profile, and tuple-ladder Betfair fields decode cleanly."""
     from betwatch._base_client import decode_model
     from betwatch.types.entrant import Entrant
     from betwatch.types.odds import Odds
@@ -203,11 +203,11 @@ def test_racing_and_exchange_fields_decode_v211_r2() -> None:
     entrant = decode_model(
         "/v2/entrants/ent_1",
         b'{"id":"ent_1","eventId":"evt_1","competitorId":"cmp_1","name":"A",'
-        b'"entryState":"listed","scratched":true,"racing":{"number":3,"emergency":true,'
+        b'"scratched":true,"racing":{"number":3,"emergency":true,'
         b'"blinkers":true,"gear":"Blinkers first time","riderClaimKg":1.5,'
         b'"scratchedAt":"2026-08-14T03:00:00Z",'
         b'"deduction":{"kind":"range","winMin":5,"winMax":8}},'
-        b'"enrichment":{"form":"12x3","sex":"gelding","colour":"bay",'
+        b'"profile":{"form":"12x3","sex":"gelding","colour":"bay",'
         b'"sire":{"name":"I Am Invincible"}}}',
         Entrant,
     )
@@ -222,14 +222,14 @@ def test_racing_and_exchange_fields_decode_v211_r2() -> None:
         8,
     )
     assert racing.deduction.win_cents is None
-    assert entrant.enrichment is not None
-    assert entrant.enrichment.form == "12x3"
-    assert entrant.enrichment.sire is not None and entrant.enrichment.sire.name == "I Am Invincible"
+    assert entrant.profile is not None
+    assert entrant.profile.form == "12x3"
+    assert entrant.profile.sire is not None and entrant.profile.sire.name == "I Am Invincible"
 
     newer = decode_model(
         "/v2/entrants/ent_1",
         b'{"id":"ent_1","eventId":"evt_1","competitorId":"cmp_1","name":"A",'
-        b'"entryState":"listed","racing":{"deduction":{"kind":"provisional"}}}',
+        b'"racing":{"deduction":{"kind":"provisional"}}}',
         Entrant,
     )
     assert newer.racing.deduction is not None and newer.racing.deduction.kind == "unknown"
@@ -237,7 +237,7 @@ def test_racing_and_exchange_fields_decode_v211_r2() -> None:
     odds = decode_model(
         "/v2/odds",
         b'{"eventId":"evt_1","market":"win","entrantId":"ent_1",'
-        b'"sourceId":"betfair","kind":"exchange","state":"available","confirmation":"confirmed",'
+        b'"sourceId":"betfair","kind":"exchange","status":"open",'
         b'"exchange":{"selectionId":5678,"status":"active",'
         b'"back":[[3.1,120.5],[3.05,50]],"lay":[[3.15,40.0]],"last":3.1,"matched":1234.5,'
         b'"sp":{"near":3.2,"far":3.0}},"rev":"0000000000000010"}',
@@ -261,12 +261,12 @@ def test_settled_place_exchange_preserves_each_history_and_volume_changes() -> N
     from betwatch._base_client import decode_model
 
     raw = (
-        b'{"eventId":"evt_1","market":"place","entrantId":"ent_1","state":"settled",'
+        b'{"eventId":"evt_1","market":"place","entrantId":"ent_1","status":"settled",'
         b'"sourceId":"betfair","kind":"exchange",'
         b'"exchange":{"status":"winner","sp":{"actual":2.32},"matched":12.34,'
-        b'"backHistory":[{"price":2.3,"updatedAt":"2026-12-14T01:00:00Z"}],'
-        b'"layHistory":[{"price":2.4,"updatedAt":"2026-12-14T01:00:00Z"}],'
-        b'"lastHistory":[{"price":0,"updatedAt":"2026-12-14T01:00:00Z"}]}}'
+        b'"backHistory":[{"price":2.3,"at":"2026-12-14T01:00:00Z"}],'
+        b'"layHistory":[{"price":2.4,"at":"2026-12-14T01:00:00Z"}],'
+        b'"lastHistory":[{"price":0,"at":"2026-12-14T01:00:00Z"}]}}'
     )
     row = decode_model("/v2/odds", raw, Odds)
     exchange = row.exchange
@@ -293,8 +293,7 @@ def test_event_snapshot_apply_upserts_live_frames() -> None:
                 "entrantId": "ent_1",
                 "sourceId": source_id,
                 "kind": "fixed",
-                "state": "available",
-                "confirmation": "confirmed",
+                "status": "open",
                 "price": price,
             }
         )
@@ -325,19 +324,21 @@ def test_event_snapshot_apply_upserts_live_frames() -> None:
     assert card.apply(frame_for_event("event", "c6", closed)) is True
     assert card.event.status == "closed" and card.event.name == "R1"
     # Closed event immediately folds held quotes to suspended and moves price -> last_price.
-    assert all(q.state == "suspended" and q.price is None for q in card.odds)
+    assert all(q.status == "suspended" and q.price is None for q in card.odds)
     assert card.best_price("ent_1") is None
     assert b'"odds"' in card.to_json() and b"__dict__" not in card.to_json()
 
 
 def test_book_coverage_and_stream_url_decode() -> None:
     """Coverage books, exchange market fields, and follow URL arrive typed on REST and SSE."""
-    from betwatch import ChangeTracker, CoverageBookStatuses, ScopeSnapshot
+    from betwatch import ChangeTracker, CoverageStatuses, ScopeSnapshot
     from betwatch._base_client import decode_model
     from betwatch.types.stream import CoverageFrame, frame_for_event
 
-    def coverage(status: str, priced: int, *, full: bool = False, rev: str | None = None) -> bytes:
-        book: dict[str, object] = {"status": status, "active": 2, "priced": priced}
+    def coverage(
+        priced: int, *, full: bool = False, status: str = "open", rev: str | None = None
+    ) -> bytes:
+        book: dict[str, object] = {"active": 2, "priced": priced, "full": full}
         if full:
             book["fullAt"] = "2026-10-30T01:00:00Z"
             book["firstFull"] = [
@@ -348,8 +349,8 @@ def test_book_coverage_and_stream_url_decode() -> None:
             "eventId": "evt_1",
             "market": "win",
             "sourceId": "sportsbet",
-            "state": "priced",
-            "observedAt": "2026-10-30T01:00:00Z",
+            "status": status,
+            "updatedAt": "2026-10-30T01:00:00Z",
             "book": book,
         }
         if rev is not None:
@@ -362,63 +363,57 @@ def test_book_coverage_and_stream_url_decode() -> None:
         b'"url":"/v2/stream?cursor=cur_1&snapshot=none&source=sportsbet&sport=greyhound"},'
         b'"events":[],"entrants":[],"markets":[],"odds":[{"eventId":"evt_1","market":"win",'
         b'"entrantId":"ent_1","sourceId":"sportsbet","kind":"fixed",'
-        b'"state":"available","confirmation":"confirmed","price":2.6}],'
-        b'"coverage":[' + coverage("full", 2, full=True) + b"]}",
+        b'"status":"open","price":2.6}],'
+        b'"coverage":[' + coverage(2, full=True) + b"]}",
         ScopeSnapshot,
     )
     assert (
         snap.stream.url == "/v2/stream?cursor=cur_1&snapshot=none&source=sportsbet&sport=greyhound"
     )
+    assert snap.coverage[0].status == CoverageStatuses.OPEN
     book = snap.coverage[0].book
-    assert book is not None and book.status == CoverageBookStatuses.FULL
+    assert book is not None and book.full is True
     assert (book.active, book.priced) == (2, 2)
     assert book.full_at == datetime(2026, 10, 30, 1, 0, tzinfo=UTC)
     assert book.first_full is not None
     assert [(p.entrant_id, p.price) for p in book.first_full] == [("ent_1", 2.4), ("ent_2", 5.5)]
     assert to_records(snap.coverage)[0]["book"]["firstFull"][1]["entrantId"] == "ent_2"
 
-    # Book is optional, and a status newer than the SDK reads as "unknown".
-    bare = frame_for_event(
-        "coverage", "c0", coverage("partial", 1).replace(b',"book":{', b',"x":{')
-    )
+    # Book is optional, and a coverage status newer than the SDK reads as "unknown".
+    bare = frame_for_event("coverage", "c0", coverage(1).replace(b',"book":{', b',"x":{'))
     assert isinstance(bare, CoverageFrame) and bare.data.book is None
-    newer = frame_for_event("coverage", "c0", coverage("overpriced", 1))
-    assert isinstance(newer, CoverageFrame) and newer.data.book is not None
-    assert newer.data.book.status == "unknown"
+    newer = frame_for_event("coverage", "c0", coverage(1, status="paused"))
+    assert isinstance(newer, CoverageFrame) and newer.data.status == "unknown"
 
-    # A book that moves is a change even when state does not.
+    # A book that moves is a change even when status does not.
     tracker = ChangeTracker()
-    assert tracker.changed(frame_for_event("coverage", "c1", coverage("partial", 1))) is True
-    assert tracker.changed(frame_for_event("coverage", "c2", coverage("partial", 1))) is False
-    assert tracker.changed(frame_for_event("coverage", "c3", coverage("full", 2, full=True)))
+    assert tracker.changed(frame_for_event("coverage", "c1", coverage(1))) is True
+    assert tracker.changed(frame_for_event("coverage", "c2", coverage(1))) is False
+    assert tracker.changed(frame_for_event("coverage", "c3", coverage(2, full=True)))
 
     card = msgspec.json.decode(
         b'{"stream":{"cursor":"c"},"event":{"id":"evt_1","sport":"greyhound","name":"R1",'
         b'"scheduledStartAt":"2026-10-30T04:00:00Z","status":"open"},"coverage":['
-        + coverage("partial", 1, rev="0000000000000001.00000001")
+        + coverage(1, rev="0000000000000001.00000001")
         + b"]}",
         type=EventSnapshot,
     )
     assert (
-        card.apply(
-            frame_for_event(
-                "coverage", "c4", coverage("partial", 1, rev="0000000000000001.00000001")
-            )
-        )
+        card.apply(frame_for_event("coverage", "c4", coverage(1, rev="0000000000000001.00000001")))
         is False
     )
     assert (
         card.apply(
             frame_for_event(
-                "coverage", "c5", coverage("full", 2, full=True, rev="0000000000000002.00000002")
+                "coverage", "c5", coverage(2, full=True, rev="0000000000000002.00000002")
             )
         )
         is True
     )
-    assert card.coverage[0].book is not None and card.coverage[0].book.status == "full"
+    assert card.coverage[0].book is not None and card.coverage[0].book.full is True
 
 
-def test_current_price_helpers_exclude_unconfirmed_and_unavailable_quotes() -> None:
+def test_current_price_helpers_exclude_non_open_quotes() -> None:
     event = Event(
         id="evt_1",
         sport="harness",
@@ -427,20 +422,10 @@ def test_current_price_helpers_exclude_unconfirmed_and_unavailable_quotes() -> N
         status="open",
     )
     rows: list[dict[str, object]] = [
-        {"sourceId": "fresh", "price": 4, "state": "available", "confirmation": "confirmed"},
-        {
-            "sourceId": "unconfirmed",
-            "lastPrice": 21,
-            "state": "unknown",
-            "confirmation": "unconfirmed",
-        },
-        {
-            "sourceId": "suspended",
-            "lastPrice": 16,
-            "state": "suspended",
-            "confirmation": "confirmed",
-        },
-        {"sourceId": "legacy", "price": 3, "state": "available"},
+        {"sourceId": "fresh", "price": 4, "status": "open"},
+        {"sourceId": "suspended", "lastPrice": 16, "status": "suspended"},
+        {"sourceId": "settled", "lastPrice": 12, "status": "settled"},
+        {"sourceId": "legacy", "price": 3, "status": "open"},
     ]
     for row in rows:
         row.update(eventId="evt_1", entrantId="ent_1", market="win", kind="fixed")
@@ -450,7 +435,7 @@ def test_current_price_helpers_exclude_unconfirmed_and_unavailable_quotes() -> N
     )
     assert card.best_price("ent_1") == 4
     assert card.lowest_price("ent_1") == 3
-    assert card.price("ent_1", "unconfirmed") is None
+    assert card.price("ent_1", "suspended") is None
     assert [quote.source_id for quote in card.quotes("ent_1")] == ["fresh", "legacy"]
 
 
@@ -532,7 +517,7 @@ def test_event_snapshot_secondary_index_sort_and_withdrawn_tombstone() -> None:
         *,
         entrant: str = "ent_1",
         market: str = "win",
-        state: str = "available",
+        status: str = "open",
         rev: str | None = None,
     ) -> bytes:
         payload: dict[str, object] = {
@@ -541,8 +526,7 @@ def test_event_snapshot_secondary_index_sort_and_withdrawn_tombstone() -> None:
             "entrantId": entrant,
             "sourceId": source_id,
             "kind": "fixed",
-            "state": state,
-            "confirmation": "confirmed",
+            "status": status,
             "price": price,
         }
         if rev is not None:
@@ -578,7 +562,7 @@ def test_event_snapshot_secondary_index_sort_and_withdrawn_tombstone() -> None:
     assert (
         card.apply(
             frame_for_event(
-                "odds", "c2", odds_bytes("sb", None, state="withdrawn", rev="0000000000000002")
+                "odds", "c2", odds_bytes("sb", None, status="withdrawn", rev="0000000000000002")
             )
         )
         is True
@@ -586,7 +570,7 @@ def test_event_snapshot_secondary_index_sort_and_withdrawn_tombstone() -> None:
     assert (
         card.apply(
             frame_for_event(
-                "odds", "c3", odds_bytes("sb", None, state="withdrawn", rev="0000000000000002")
+                "odds", "c3", odds_bytes("sb", None, status="withdrawn", rev="0000000000000002")
             )
         )
         is False
@@ -661,15 +645,15 @@ def test_event_snapshot_to_records_has_consistent_iso_timestamps() -> None:
         b'"entrants":[{"id":"ent_1","eventId":"evt_1","competitorId":"c","name":"A","entryState":"listed"}],'
         b'"odds":[{"eventId":"evt_1","entrantId":"ent_1","market":"win",'
         b'"sourceId":"sportsbet","kind":"fixed",'
-        b'"state":"available","confirmation":"confirmed","price":3.5,'
-        b'"observedAt":"2026-08-14T03:55:00Z"}]}',
+        b'"status":"open","price":3.5,'
+        b'"updatedAt":"2026-08-14T03:55:00Z"}]}',
         type=EventSnapshot,
     )
     records = card.to_records()
     assert len(records) == 1
     assert isinstance(records[0]["scheduledStartAt"], str)
     assert records[0]["scheduledStartAt"] == "2026-08-14T04:00:00Z"
-    assert records[0]["observedAt"] == "2026-08-14T03:55:00Z"
+    assert records[0]["updatedAt"] == "2026-08-14T03:55:00Z"
     assert records[0]["eventName"] == "R1"
     assert records[0]["entrantName"] == "A"
     assert json.loads(json.dumps(records))[0]["scheduledStartAt"] == "2026-08-14T04:00:00Z"

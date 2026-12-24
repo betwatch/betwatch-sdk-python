@@ -63,11 +63,11 @@ from .resources.sources import AsyncSources, Sources
 from .resources.venues import AsyncVenues, Venues
 from .types.enums import (
     ErrorCodes,
-    EventIncludeFlag,
     IncludeFlag,
     OddsDepth,
     RequestDividendPool,
     RequestMarket,
+    ScopeSnapshotIncludeFlag,
     SnapshotMode,
     StreamCompression,
     StreamFrameKind,
@@ -711,6 +711,7 @@ class Watch:
         market: Sequence[RequestMarket] | RequestMarket | None = None,
         outcome: Sequence[str] | str | None = None,
         market_kind: Sequence[str] | str | None = None,
+        main_only: bool | None = None,
         depth: OddsDepth = DEFAULT_STREAM_DEPTH,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
@@ -725,6 +726,7 @@ class Watch:
         self._market = market
         self._outcome = outcome
         self._market_kind = market_kind
+        self._main_only = main_only
         self._depth: OddsDepth = depth
         self._pool: Sequence[RequestDividendPool] | RequestDividendPool | None = pool
         self._include: Sequence[IncludeFlag] | IncludeFlag | None = include
@@ -770,6 +772,7 @@ class Watch:
                 market=self._market,
                 outcome=self._outcome,
                 market_kind=self._market_kind,
+                main_only=self._main_only,
                 depth=self._depth,
                 pool=self._pool,
                 include=self._include,
@@ -850,6 +853,7 @@ class AsyncWatch:
         market: Sequence[RequestMarket] | RequestMarket | None = None,
         outcome: Sequence[str] | str | None = None,
         market_kind: Sequence[str] | str | None = None,
+        main_only: bool | None = None,
         depth: OddsDepth = DEFAULT_STREAM_DEPTH,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
@@ -864,6 +868,7 @@ class AsyncWatch:
         self._market = market
         self._outcome = outcome
         self._market_kind = market_kind
+        self._main_only = main_only
         self._depth: OddsDepth = depth
         self._pool: Sequence[RequestDividendPool] | RequestDividendPool | None = pool
         self._include: Sequence[IncludeFlag] | IncludeFlag | None = include
@@ -909,6 +914,7 @@ class AsyncWatch:
                 market=self._market,
                 outcome=self._outcome,
                 market_kind=self._market_kind,
+                main_only=self._main_only,
                 depth=self._depth,
                 pool=self._pool,
                 include=self._include,
@@ -987,6 +993,7 @@ def _continuation_scope(stream: StreamContinuation) -> RacingScope:
         market=stream.market,
         outcome=stream.outcome,
         market_kind=stream.market_kind,
+        main_only=stream.main_only,
         entrant=stream.entrant,
         source=stream.source,
         start_from=stream.start_from,
@@ -1001,6 +1008,7 @@ def _stream_continuation(params: Mapping[str, Any], cursor: str) -> StreamContin
 
     frames = values("frames")
     depth: OddsDepth | None = params.get("depth")
+    main_only = bool(params.get("mainOnly"))
     continuation = StreamContinuation(
         cursor=cursor,
         event=values("event"),
@@ -1013,6 +1021,7 @@ def _stream_continuation(params: Mapping[str, Any], cursor: str) -> StreamContin
         market=values("market"),
         outcome=values("outcome"),
         market_kind=values("marketKind"),
+        main_only=main_only,
         entrant=values("entrant"),
         start_from=params.get("startFrom"),
         start_to=params.get("startTo"),
@@ -1037,6 +1046,8 @@ def _stream_continuation(params: Mapping[str, Any], cursor: str) -> StreamContin
             "source",
         )
     }
+    if main_only:
+        query["mainOnly"] = ["true"]
     if depth:
         query["depth"] = [depth]
     if frames:
@@ -1166,7 +1177,7 @@ class Betwatch:
         limit: int | None = None,
         depth: OddsDepth | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
-        include: Sequence[EventIncludeFlag] | EventIncludeFlag | None = None,
+        include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = None,
         resync_token: str | None = None,
     ) -> ScopeSnapshot:
         """Current state for a page of events, plus the handoff to follow them.
@@ -1197,6 +1208,7 @@ class Betwatch:
                 market=scope.market,
                 outcome=scope.outcome,
                 market_kind=scope.market_kind,
+                main_only=scope.main_only or None,
                 entrant=scope.entrant,
                 source=scope.source,
                 start_from=scope.start_from,
@@ -1271,6 +1283,7 @@ class Betwatch:
         market: Sequence[RequestMarket] | RequestMarket | None = None,
         outcome: Sequence[str] | str | None = None,
         market_kind: Sequence[str] | str | None = None,
+        main_only: bool | None = None,
         depth: OddsDepth = DEFAULT_STREAM_DEPTH,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
@@ -1287,6 +1300,7 @@ class Betwatch:
             market=market,
             outcome=outcome,
             market_kind=market_kind,
+            main_only=main_only,
             depth=depth,
             pool=pool,
             include=include,
@@ -1439,7 +1453,7 @@ class AsyncBetwatch:
         limit: int | None = None,
         depth: OddsDepth | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
-        include: Sequence[EventIncludeFlag] | EventIncludeFlag | None = None,
+        include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = None,
         resync_token: str | None = None,
     ) -> ScopeSnapshot:
         """Current state for a page of events, plus the handoff to follow them."""
@@ -1455,6 +1469,7 @@ class AsyncBetwatch:
                 market=scope.market,
                 outcome=scope.outcome,
                 market_kind=scope.market_kind,
+                main_only=scope.main_only or None,
                 entrant=scope.entrant,
                 source=scope.source,
                 start_from=scope.start_from,
@@ -1516,6 +1531,7 @@ class AsyncBetwatch:
         market: Sequence[RequestMarket] | RequestMarket | None = None,
         outcome: Sequence[str] | str | None = None,
         market_kind: Sequence[str] | str | None = None,
+        main_only: bool | None = None,
         depth: OddsDepth = DEFAULT_STREAM_DEPTH,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
@@ -1531,6 +1547,7 @@ class AsyncBetwatch:
             market=market,
             outcome=outcome,
             market_kind=market_kind,
+            main_only=main_only,
             depth=depth,
             pool=pool,
             include=include,

@@ -257,13 +257,13 @@ def test_stream_frame_with_a_new_vocabulary_value_still_decodes() -> None:
                 "entrantId": "ent_1",
                 "sourceId": "sportsbet",
                 "kind": "spread_betting",
-                "state": "cashed_out",
+                "status": "cashed_out",
                 "price": 3.4,
             }
         ),
     )
     assert isinstance(frame, OddsFrame)
-    assert frame.data.state == "unknown"
+    assert frame.data.status == "unknown"
     assert frame.data.kind == "unknown"
 
 

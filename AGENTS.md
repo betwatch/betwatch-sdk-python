@@ -37,7 +37,7 @@ with Betwatch() as client:
 
 If `ResyncRequired` is raised: **do not** reconnect with the old cursor. Call
 `client.watch(event_id)` again (it re-snapshots), or begin a fresh scoped
-snapshot and follow it. A `canonical_merge` resync carries
+snapshot and follow it. An `entity_merged` resync carries
 `ResyncRequired.resync_token`; pass it as `resync_token=` to that re-snapshot
 and it is not charged. `watch()` does this for you.
 
@@ -49,7 +49,7 @@ and it is not charged. `watch()` does this for you.
 | Open races only | `client.events.list(..., status="open")` or `status=["open", "in_progress"]` |
 | Next open race | `races.next_open` |
 | One race card + prices | `client.events.snapshot(event_id)` then `card.quotes(runner)` / `card.best_price(runner)` / `card.price(runner, "sportsbet")` |
-| Compact price comparison | `client.events.summary(event_id, source_kind="bookmaker", market=["win", "place"])` |
+| Compact price comparison | `client.events.summary(event_id, kind="fixed", market=["win", "place"])` |
 | Live updates | `client.watch(event_id)` or `client.follow(snapshot)` (defaults to `depth="top"`) |
 | Keep a card current | `card.apply(frame)` / `scope_snap.apply(frame)` (O(1) natural-key upsert with `rev` fencing) |
 | Pandas | `page.to_records()` / `snapshot.to_records()` then `DataFrame.from_records` |

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import math
 from datetime import UTC, datetime
 
 import httpx
 import msgspec
+import pytest
 
 from betwatch import (
     AsyncBetwatch,
@@ -15,7 +17,13 @@ from betwatch import (
     EventSnapshot,
     EventSummary,
     MarketFrame,
+    RacingScope,
     ScopeSnapshot,
+    devig,
+    implied_prob,
+    overround,
+    to_american,
+    to_fractional,
 )
 from betwatch.types.stream import frame_for_event
 
@@ -35,8 +43,23 @@ def _racing_snapshot_json() -> bytes:
                 "name": "Flemington R1",
                 "scheduledStartAt": "2026-12-24T04:00:00Z",
                 "status": "open",
-                "racing": {"raceNumber": 1, "distanceMeters": 1200},
-                "enrichment": {"raceClass": "Group 1", "surface": "turf", "placesPaid": 3},
+                "racing": {
+                    "raceNumber": 1,
+                    "distanceMeters": 1200,
+                    "raceClass": "Group 1",
+                    "surface": "turf",
+                    "placesPaid": 3,
+                    "prizeMoney": {"amount": 500000.0, "currency": "AUD"},
+                },
+                "dividends": [
+                    {
+                        "pool": "win",
+                        "amount": 3.4,
+                        "currency": "AUD",
+                        "sourceId": "tab-nsw",
+                        "entrantIds": ["ent_1"],
+                    }
+                ],
                 "updatedAt": "2026-12-24T03:50:00Z",
             },
             "entrants": [
@@ -45,20 +68,29 @@ def _racing_snapshot_json() -> bytes:
                     "eventId": "evt_1",
                     "competitorId": "cmp_1",
                     "name": "Pride Of Jenni",
-                    "entryState": "listed",
                     "racing": {"number": 1, "barrier": 4, "rider": {"name": "D. Bates"}},
-                    "enrichment": {
+                    "profile": {
                         "form": "1121x",
                         "sex": "mare",
                         "colour": "bay",
-                        "preRaceNotes": [
+                    },
+                    "notes": {
+                        "preRace": [
                             {
                                 "text": "Led throughout last start.",
-                                "signal": "eye_catcher",
+                                "tag": "eye_catcher",
                                 "category": "pace",
                                 "phase": "throughout",
+                                "kind": "observation",
+                                "markerMeters": 400,
+                                "run": {
+                                    "startsAgo": 1,
+                                    "venueName": "Caulfield",
+                                    "distanceMeters": 1400,
+                                    "scheduledStartAt": "2026-12-10T04:00:00Z",
+                                },
                             }
-                        ],
+                        ]
                     },
                     "updatedAt": "2026-12-24T03:50:00Z",
                 }
@@ -85,9 +117,9 @@ def _racing_snapshot_json() -> bytes:
                     "entrantId": "ent_1",
                     "sourceId": "sportsbet",
                     "kind": "fixed",
-                    "state": "available",
-                    "confirmation": "confirmed",
+                    "status": "open",
                     "price": 3.2,
+                    "initial": {"price": 3.6, "at": "2026-12-24T01:00:00Z"},
                     "rev": "0000000000000020",
                     "updatedAt": "2026-12-24T03:55:00Z",
                 },
@@ -98,8 +130,7 @@ def _racing_snapshot_json() -> bytes:
                     "sourceId": "sportsbet",
                     "kind": "fixed",
                     "placesPaid": 3,
-                    "state": "available",
-                    "confirmation": "confirmed",
+                    "status": "open",
                     "price": 1.6,
                     "rev": "0000000000000020",
                     "updatedAt": "2026-12-24T03:55:00Z",
@@ -110,8 +141,7 @@ def _racing_snapshot_json() -> bytes:
                     "entrantId": "ent_1",
                     "sourceId": "betfair",
                     "kind": "exchange",
-                    "state": "available",
-                    "confirmation": "confirmed",
+                    "status": "open",
                     "exchange": {
                         "selectionId": 12345,
                         "status": "active",
@@ -131,13 +161,11 @@ def _racing_snapshot_json() -> bytes:
                     "sourceId": "williamhill",
                     "eachWay": {"places": 4, "fractionNum": 1, "fractionDen": 5},
                     "terms": {"bog": True, "extraPlaces": True, "spAvailable": True},
-                    "state": "priced",
-                    "marketState": "unsettled",
-                    "observedState": "priced",
+                    "status": "open",
                     "book": {
-                        "status": "full",
                         "active": 8,
                         "priced": 8,
+                        "full": True,
                         "fullAt": "2026-12-24T01:00:00Z",
                         "firstFull": [
                             {
@@ -148,15 +176,13 @@ def _racing_snapshot_json() -> bytes:
                         ],
                     },
                     "rev": "0000000000000020.00000002",
-                    "observedAt": "2026-12-24T03:55:00Z",
+                    "updatedAt": "2026-12-24T03:55:00Z",
                 },
                 {
                     "eventId": "evt_1",
                     "market": "win",
                     "sourceId": "betfair",
-                    "state": "priced",
-                    "marketState": "unsettled",
-                    "observedState": "priced",
+                    "status": "open",
                     "exchange": {
                         "marketId": "1.234567890",
                         "status": "open",
@@ -177,7 +203,7 @@ def _racing_snapshot_json() -> bytes:
                         "numberOfActiveRunners": 8,
                     },
                     "rev": "0000000000000020.00000001",
-                    "observedAt": "2026-12-24T03:55:00Z",
+                    "updatedAt": "2026-12-24T03:55:00Z",
                 },
             ],
         }
@@ -186,6 +212,11 @@ def _racing_snapshot_json() -> bytes:
 
 def test_rev_fencing_on_odds_and_coverage_frames() -> None:
     card = msgspec.json.decode(_racing_snapshot_json(), type=EventSnapshot)
+    assert card.event.racing is not None
+    assert card.event.racing.prize_money is not None
+    assert card.event.racing.prize_money.amount == 500000.0
+    assert card.event.dividends[0].amount == 3.4
+    assert card.odds[0].initial is not None and card.odds[0].initial.price == 3.6
 
     # Stale older rev (< 0020) and equal rev (== 0020) are ignored!
     stale_odds = frame_for_event(
@@ -198,8 +229,7 @@ def test_rev_fencing_on_odds_and_coverage_frames() -> None:
                 "entrantId": "ent_1",
                 "sourceId": "sportsbet",
                 "kind": "fixed",
-                "state": "available",
-                "confirmation": "confirmed",
+                "status": "open",
                 "price": 9.9,
                 "rev": "0000000000000010",
             }
@@ -215,8 +245,7 @@ def test_rev_fencing_on_odds_and_coverage_frames() -> None:
                 "entrantId": "ent_1",
                 "sourceId": "sportsbet",
                 "kind": "fixed",
-                "state": "available",
-                "confirmation": "confirmed",
+                "status": "open",
                 "price": 8.8,
                 "rev": "0000000000000020",
             }
@@ -232,8 +261,7 @@ def test_rev_fencing_on_odds_and_coverage_frames() -> None:
                 "entrantId": "ent_1",
                 "sourceId": "sportsbet",
                 "kind": "fixed",
-                "state": "available",
-                "confirmation": "confirmed",
+                "status": "open",
                 "price": 3.5,
                 "rev": "0000000000000021",
             }
@@ -254,13 +282,13 @@ def test_rev_fencing_on_odds_and_coverage_frames() -> None:
                 "eventId": "evt_1",
                 "market": "win",
                 "sourceId": "williamhill",
-                "state": "unpriced",
+                "status": "suspended",
                 "rev": "0000000000000019.00000001",
             }
         ),
     )
     assert card.apply(stale_cov) is False
-    assert card.coverage[0].state == "priced"
+    assert card.coverage[0].status == "open"
 
     # Subsequent live CoverageFrame omits firstFull; apply() MUST preserve already-captured firstFull!
     later_cov = frame_for_event(
@@ -271,11 +299,11 @@ def test_rev_fencing_on_odds_and_coverage_frames() -> None:
                 "eventId": "evt_1",
                 "market": "win",
                 "sourceId": "williamhill",
-                "state": "priced",
+                "status": "open",
                 "book": {
-                    "status": "full",
                     "active": 7,
                     "priced": 7,
+                    "full": True,
                     "fullAt": "2026-12-24T01:00:00Z",
                 },
                 "rev": "0000000000000021.00000003",
@@ -289,10 +317,10 @@ def test_rev_fencing_on_odds_and_coverage_frames() -> None:
     assert card.coverage[0].book.first_full[0].price == 3.0
 
 
-def test_entrant_frame_preserves_enrichment_and_market_frame_and_places_paid_no_orphan() -> None:
+def test_entrant_frame_preserves_profile_and_notes_and_places_paid_no_orphan() -> None:
     card = msgspec.json.decode(_racing_snapshot_json(), type=EventSnapshot)
 
-    # SSE EntrantFrame carries no enrichment; existing enrichment must be preserved!
+    # SSE EntrantFrame carries no profile or notes; both must be preserved!
     entrant_update = frame_for_event(
         "entrant",
         "c1",
@@ -302,7 +330,6 @@ def test_entrant_frame_preserves_enrichment_and_market_frame_and_places_paid_no_
                 "eventId": "evt_1",
                 "competitorId": "cmp_1",
                 "name": "Pride Of Jenni",
-                "entryState": "listed",
                 "racing": {"number": 1, "barrier": 4, "rider": {"name": "C. Newitt"}},
             }
         ),
@@ -310,9 +337,14 @@ def test_entrant_frame_preserves_enrichment_and_market_frame_and_places_paid_no_
     assert card.apply(entrant_update) is True
     assert card.entrants[0].racing.rider is not None
     assert card.entrants[0].racing.rider.name == "C. Newitt"
-    assert card.entrants[0].enrichment is not None
-    assert card.entrants[0].enrichment.form == "1121x"
-    assert card.entrants[0].enrichment.pre_race_notes[0].signal == "eye_catcher"
+    assert card.entrants[0].profile is not None
+    assert card.entrants[0].profile.form == "1121x"
+    assert card.entrants[0].notes is not None
+    assert card.entrants[0].notes.pre_race[0].tag == "eye_catcher"
+    assert card.entrants[0].notes.pre_race[0].kind == "observation"
+    assert card.entrants[0].notes.pre_race[0].marker_meters == 400
+    assert card.entrants[0].notes.pre_race[0].run is not None
+    assert card.entrants[0].notes.pre_race[0].run.distance_meters == 1400
 
     # MarketFrame updates canonical placesPaid 3 -> 2
     mkt_frame = frame_for_event(
@@ -345,8 +377,7 @@ def test_entrant_frame_preserves_enrichment_and_market_frame_and_places_paid_no_
                 "sourceId": "sportsbet",
                 "kind": "fixed",
                 "placesPaid": 2,
-                "state": "available",
-                "confirmation": "confirmed",
+                "status": "open",
                 "price": 1.85,
                 "rev": "0000000000000025",
             }
@@ -383,8 +414,8 @@ def test_domain_aware_event_status_folding_racing_vs_sports() -> None:
     assert racing_card.event.actual_start_at == datetime(2026, 12, 24, 4, 1, 12, tzinfo=UTC)
     sb_win = next(q for q in racing_card.odds if q.source_id == "sportsbet" and q.market == "win")
     bf_win = next(q for q in racing_card.odds if q.source_id == "betfair" and q.market == "win")
-    assert sb_win.state == "suspended" and sb_win.price is None and sb_win.last_price == 3.2
-    assert bf_win.state == "available" and bf_win.best_back == 3.35
+    assert sb_win.status == "suspended" and sb_win.price is None and sb_win.last_price == 3.2
+    assert bf_win.status == "open" and bf_win.best_back == 3.35
     assert [q.source_id for q in racing_card.quotes("ent_1")] == ["betfair"]
 
     # Racing event -> final: settles ALL quotes including exchange and clears back/lay ladders!
@@ -395,12 +426,12 @@ def test_domain_aware_event_status_folding_racing_vs_sports() -> None:
     )
     assert racing_card.apply(final_frame) is True
     bf_win = next(q for q in racing_card.odds if q.source_id == "betfair" and q.market == "win")
-    assert bf_win.state == "settled" and bf_win.confirmation == "unconfirmed"
+    assert bf_win.status == "settled"
     assert bf_win.best_back is None and bf_win.best_lay is None
     assert bf_win.last_traded == 3.35
     assert racing_card.quotes("ent_1") == []
 
-    # 2. Sports fixture: in_progress keeps BOTH fixed bookmaker AND exchange quotes LIVE!
+    # 2. Sports fixture with clean market keys (no trailing pipes): in_progress keeps BOTH LIVE!
     sports_card = msgspec.json.decode(
         msgspec.json.encode(
             {
@@ -412,7 +443,7 @@ def test_domain_aware_event_status_folding_racing_vs_sports() -> None:
                     "scheduledStartAt": "2026-12-26T15:00:00Z",
                     "status": "open",
                     "fixture": {
-                        "participantModel": "teams",
+                        "format": "teams",
                         "competition": {
                             "id": "cpn_epl",
                             "key": "epl",
@@ -430,7 +461,7 @@ def test_domain_aware_event_status_folding_racing_vs_sports() -> None:
                 "markets": [
                     {
                         "eventId": "evt_epl",
-                        "market": "match_result|regulation||||",
+                        "market": "match_result",
                         "kind": "match_result",
                         "period": "regulation",
                         "group": "main",
@@ -457,23 +488,21 @@ def test_domain_aware_event_status_folding_racing_vs_sports() -> None:
                 "odds": [
                     {
                         "eventId": "evt_epl",
-                        "market": "match_result|regulation||||",
+                        "market": "match_result",
                         "outcomeKey": "home",
                         "sourceId": "williamhill",
                         "kind": "fixed",
-                        "state": "available",
-                        "confirmation": "confirmed",
+                        "status": "open",
                         "price": 2.1,
                         "rev": "0000000000000001",
                     },
                     {
                         "eventId": "evt_epl",
-                        "market": "match_result|regulation||||",
+                        "market": "match_result",
                         "outcomeKey": "home",
                         "sourceId": "betfair",
                         "kind": "exchange",
-                        "state": "available",
-                        "confirmation": "confirmed",
+                        "status": "open",
                         "exchange": {
                             "selectionId": 47972,
                             "status": "active",
@@ -491,7 +520,8 @@ def test_domain_aware_event_status_folding_racing_vs_sports() -> None:
         type=EventSnapshot,
     )
     assert sports_card.event.is_racing is False
-    mkt = "match_result|regulation||||"
+    assert sports_card.event.fixture is not None and sports_card.event.fixture.format == "teams"
+    mkt = "match_result"
     assert sports_card.best_price("home", market=mkt) == 2.12
     assert sports_card.price("home", "williamhill", market=mkt) == 2.1
 
@@ -546,8 +576,7 @@ def test_scope_snapshot_apply_and_quotes() -> None:
                 "entrantId": "ent_1",
                 "sourceId": "sportsbet",
                 "kind": "fixed",
-                "state": "available",
-                "confirmation": "confirmed",
+                "status": "open",
                 "price": 9.0,
                 "rev": "0000000000000005",
             }
@@ -556,7 +585,7 @@ def test_scope_snapshot_apply_and_quotes() -> None:
     assert snap.apply(stale) is False
     assert snap.quotes("evt_1", "ent_1", source="sportsbet")[0].price == 3.2
 
-    # MarketFrame + EntrantFrame (enrichment preserved) + EventFrame folding.
+    # MarketFrame + EntrantFrame (profile & notes preserved) + EventFrame folding.
     assert (
         snap.apply(
             frame_for_event(
@@ -586,7 +615,6 @@ def test_scope_snapshot_apply_and_quotes() -> None:
                         "eventId": "evt_1",
                         "competitorId": "cmp_1",
                         "name": "Pride Of Jenni",
-                        "entryState": "listed",
                         "scratched": True,
                         "racing": {"number": 1},
                     }
@@ -596,8 +624,8 @@ def test_scope_snapshot_apply_and_quotes() -> None:
         is True
     )
     assert snap.entrants[0].scratched is True
-    assert snap.entrants[0].enrichment is not None
-    assert snap.entrants[0].enrichment.form == "1121x"
+    assert snap.entrants[0].profile is not None and snap.entrants[0].profile.form == "1121x"
+    assert snap.entrants[0].notes is not None and len(snap.entrants[0].notes.pre_race) == 1
 
     assert (
         snap.apply(
@@ -610,7 +638,7 @@ def test_scope_snapshot_apply_and_quotes() -> None:
     assert [q.source_id for q in snap.quotes("evt_1", "ent_1")] == ["betfair"]
 
 
-def test_events_summary_endpoint_sync_and_async() -> None:
+def test_events_summary_sources_filters_and_main_only() -> None:
     summary_body = msgspec.json.encode(
         {
             "event": {
@@ -645,11 +673,29 @@ def test_events_summary_endpoint_sync_and_async() -> None:
             "maxAge": 0,
         }
     )
+    sources_body = msgspec.json.encode(
+        {
+            "items": [
+                {
+                    "id": "ladbrokes-gb",
+                    "brand": "ladbrokes",
+                    "name": "Ladbrokes",
+                    "kind": "bookmaker",
+                    "region": "gb",
+                    "currency": "GBP",
+                    "pricingGroup": "entain",
+                    "status": "active",
+                }
+            ]
+        }
+    )
     seen: list[tuple[str, dict[str, str]]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append((request.url.path, dict(request.url.params)))
-        return httpx.Response(200, content=summary_body)
+        if request.url.path == "/v2/sources":
+            return httpx.Response(200, content=sources_body, headers={"X-RateLimit-Cost": "1"})
+        return httpx.Response(200, content=summary_body, headers={"X-RateLimit-Cost": "1"})
 
     with Betwatch(
         api_key="test_key",
@@ -658,24 +704,36 @@ def test_events_summary_endpoint_sync_and_async() -> None:
     ) as client:
         res = client.events.summary(
             "evt_1",
-            source_kind="bookmaker",
+            kind="fixed",
             market=["win", "place"],
+            main_only=True,
             max_age=0,
-            include="enrichment",
+            include=["profile", "notes"],
         )
+        src = client.sources.list(region="gb", kind="bookmaker", pricing_group="entain")
+        assert client.rate_limit is not None and client.rate_limit.cost == 1
+        stream = client.stream(RacingScope(sport="soccer", main_only=True), snapshot="none")
+        assert stream._params["mainOnly"] is True
+
     assert isinstance(res, EventSummary)
     assert res.max_age == 0
     assert res.summary[0].prices[0].best_source_ids == ["sportsbet", "ladbrokes"]
+    assert src[0].status == "active"
     assert seen == [
         (
             "/v2/events/evt_1/summary",
             {
                 "market": "win,place",
-                "sourceKind": "bookmaker",
+                "mainOnly": "true",
+                "kind": "fixed",
                 "maxAge": "0",
-                "include": "enrichment",
+                "include": "profile,notes",
             },
-        )
+        ),
+        (
+            "/v2/sources",
+            {"region": "gb", "kind": "bookmaker", "pricingGroup": "entain"},
+        ),
     ]
 
 
@@ -748,7 +806,7 @@ def test_change_tracker_handles_market_frame_and_coverage_exchange() -> None:
                 "eventId": "evt_1",
                 "market": "win",
                 "sourceId": "betfair",
-                "state": "priced",
+                "status": "open",
                 "exchange": {
                     "status": "open",
                     "inPlay": False,
@@ -766,7 +824,7 @@ def test_change_tracker_handles_market_frame_and_coverage_exchange() -> None:
                 "eventId": "evt_1",
                 "market": "win",
                 "sourceId": "betfair",
-                "state": "priced",
+                "status": "open",
                 "exchange": {"status": "open", "inPlay": True, "currency": "GBP", "matched": 150.0},
             }
         ),
@@ -774,3 +832,48 @@ def test_change_tracker_handles_market_frame_and_coverage_exchange() -> None:
     assert tracker.changed(cov1) is True
     assert tracker.changed(cov1) is False
     assert tracker.changed(cov2) is True
+
+
+def test_zero_wire_odds_math_helpers() -> None:
+    # American conversion
+    assert to_american(2.0) == 100
+    assert to_american(2.5) == 150
+    assert to_american(3.2) == 220
+    assert to_american(1.5) == -200
+    assert to_american(1.9090909) == -110
+
+    # Fractional conversion
+    assert to_fractional(2.0) == "1/1"
+    assert to_fractional(2.5) == "3/2"
+    assert to_fractional(1.5) == "1/2"
+    assert to_fractional(3.2) == "11/5"
+
+    # Implied probability & overround
+    assert math.isclose(implied_prob(2.0), 0.5)
+    assert math.isclose(implied_prob(4.0), 0.25)
+    assert math.isclose(overround([2.0, 2.0]), 0.0, abs_tol=1e-12)
+    assert math.isclose(overround([1.91, 1.91]), 2.0 / 1.91 - 1.0, rel_tol=1e-9)
+
+    # Devig: proportional & power
+    prop = devig([1.91, 1.91])
+    assert math.isclose(sum(prop), 1.0)
+    assert math.isclose(prop[0], 0.5) and math.isclose(prop[1], 0.5)
+
+    # Favorite-longshot bias: power devig assigns higher fair probability to the favorite
+    # and lower probability to the longshot than proportional normalization.
+    asym = [1.3, 4.0]
+    p_prop = devig(asym, method="proportional")
+    p_pow = devig(asym, method="power")
+    assert math.isclose(sum(p_pow), 1.0, abs_tol=1e-9)
+    assert p_pow[0] > p_prop[0] and p_pow[1] < p_prop[1]
+
+    # Validation
+    for bad in (0.0, 1.0, -2.5, float("inf"), float("nan")):
+        with pytest.raises(ValueError):
+            to_american(bad)
+        with pytest.raises(ValueError):
+            to_fractional(bad)
+    with pytest.raises(ValueError):
+        overround([])
+    with pytest.raises(ValueError):
+        devig([])

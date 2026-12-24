@@ -105,7 +105,7 @@ def test_progress_api_is_public(name: str) -> None:
 # --- change tracking (the other thing examples used to hand-roll) ---------
 
 
-def _odds(price: float, state: str = "available") -> StreamFrame:
+def _odds(price: float, status: str = "open") -> StreamFrame:
     from betwatch.types.stream import frame_for_event
 
     return frame_for_event(
@@ -118,10 +118,9 @@ def _odds(price: float, state: str = "available") -> StreamFrame:
                 "entrantId": "ent_1",
                 "sourceId": "sportsbet",
                 "kind": "fixed",
-                "state": state,
-                "confirmation": "confirmed",
-                "price": price if state == "available" else None,
-                "lastPrice": None if state == "available" else price,
+                "status": status,
+                "price": price if status == "open" else None,
+                "lastPrice": None if status == "open" else price,
             }
         ),
     )
@@ -134,7 +133,7 @@ def test_first_sight_is_a_change_and_a_republish_is_not() -> None:
     assert tracker.changed(_odds(3.2)) is True
     assert tracker.changed(_odds(3.2)) is False, "same price republished"
     assert tracker.changed(_odds(3.4)) is True, "price moved"
-    assert tracker.changed(_odds(3.4, state="suspended")) is True, "state moved"
+    assert tracker.changed(_odds(3.4, status="suspended")) is True, "status moved"
 
 
 def test_sources_are_tracked_separately() -> None:
@@ -154,8 +153,7 @@ def test_sources_are_tracked_separately() -> None:
                     "entrantId": "ent_1",
                     "sourceId": source,
                     "kind": "fixed",
-                    "state": "available",
-                    "confirmation": "confirmed",
+                    "status": "open",
                     "price": 3.2,
                 }
             ),
@@ -207,8 +205,7 @@ def test_odds_rows_can_be_filtered_individually() -> None:
                             "entrantId": f"ent_{i}",
                             "sourceId": "sportsbet",
                             "kind": "fixed",
-                            "state": "available",
-                            "confirmation": "confirmed",
+                            "status": "open",
                             "price": p,
                         }
                         for i, p in enumerate(prices)
@@ -350,8 +347,7 @@ def test_change_tracker_odds_set_entrant_result_and_confirmation() -> None:
                         "entrantId": f"ent_{i}",
                         "sourceId": "sportsbet",
                         "kind": "fixed",
-                        "state": "unknown",
-                        "confirmation": "unconfirmed",
+                        "status": "suspended",
                         "lastPrice": 3.0 + i,
                     }
                     for i in range(3)
@@ -365,8 +361,8 @@ def test_change_tracker_odds_set_entrant_result_and_confirmation() -> None:
     assert tracker.changed(odds_set) is False
     assert len(tracker) == 3
 
-    # Confirmation transition is detected.
-    confirmed = frame_for_event(
+    # Transition from suspended -> open is detected.
+    opened = frame_for_event(
         "odds",
         "cur_2",
         msgspec.json.encode(
@@ -376,15 +372,14 @@ def test_change_tracker_odds_set_entrant_result_and_confirmation() -> None:
                 "entrantId": "ent_0",
                 "sourceId": "sportsbet",
                 "kind": "fixed",
-                "state": "available",
-                "confirmation": "confirmed",
+                "status": "open",
                 "price": 3.0,
             }
         ),
     )
-    assert tracker.changed(confirmed) is True
+    assert tracker.changed(opened) is True
 
-    # Entrant rider swap is detected even when scratched/entry_state are unchanged.
+    # Entrant rider swap is detected even when scratched/omitted are unchanged.
     e1 = frame_for_event(
         "entrant",
         "cur_3",
@@ -394,7 +389,6 @@ def test_change_tracker_odds_set_entrant_result_and_confirmation() -> None:
                 "eventId": "evt_1",
                 "competitorId": "cmp_1",
                 "name": "A",
-                "entryState": "listed",
                 "racing": {"number": 1, "rider": {"name": "J. McDonald"}},
             }
         ),
@@ -408,7 +402,6 @@ def test_change_tracker_odds_set_entrant_result_and_confirmation() -> None:
                 "eventId": "evt_1",
                 "competitorId": "cmp_1",
                 "name": "A",
-                "entryState": "listed",
                 "racing": {"number": 1, "rider": {"name": "C. Williams"}},
             }
         ),

@@ -532,8 +532,8 @@ class BetwatchApp(App[None]):
             bits.append(f"{event.racing.distance_meters}m")
         if event.racing and event.racing.track_condition:
             bits.append(event.racing.track_condition)
-        if event.enrichment and event.enrichment.race_class:
-            bits.append(event.enrichment.race_class)
+        if event.racing and event.racing.race_class:
+            bits.append(event.racing.race_class)
         bits.append(event.status)
         bits.append(format_clock(event.scheduled_start_at))
         if event.is_open:
@@ -635,7 +635,6 @@ class BetwatchApp(App[None]):
                     start_to=self._start_to,
                     after=after,
                     limit=_PAGE,
-                    include="enrichment",
                 )
             except BetwatchError as exc:
                 if generation == self._list_gen:

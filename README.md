@@ -91,13 +91,20 @@ card.quotes(runner, market="place")  # every tradable place quote
 
 Quotes carry `kind` (`"fixed"`, `"tote"`, or `"exchange"`) and have no synthetic
 ID — every quote's natural key is `quote.natural_key`
-(`(event_id, market, entrant_id or outcome_key, source_id)`). Fixed and tote
-quotes populate `quote.price` **only** when `state == "available"` and
-`confirmation == "confirmed"`; retained non-tradable prices live in
+(`(event_id, market, entrant_id or outcome_key, source_id)`). One status, one
+rule: `quote.status` is `"open"`, `"suspended"`, `"withdrawn"`, or `"settled"`,
+and `quote.price` (or `quote.exchange.back`/`lay`) is present **only** when
+`quote.status == "open"`; retained non-tradable fixed/tote prices live in
 `quote.last_price`. Scratched runners carry `runner.racing.scratched_at` and the
-late-scratching / UK Rule 4 `runner.racing.deduction`. Static race/runner
-enrichment is opt-in via `include="enrichment"` on `event.enrichment` and
-`entrant.enrichment`.
+late-scratching / UK Rule 4 `runner.racing.deduction`. Race facts (`race_class`,
+`surface`, `places_paid`, `prize_money`) live directly on `event.racing`,
+dividends are opt-in via `include="dividends"` (`event.dividends`), and static
+runner profile & editorial notes are opt-in via `include="profile"`
+(`entrant.profile`) and `include="notes"` (`entrant.notes`).
+
+Zero-wire-cost local formatters and margin helpers are built in:
+`to_american(3.2)`, `to_fractional(3.2)`, `implied_prob(3.2)`,
+`overround([1.91, 1.91])`, and `devig([1.3, 4.0], method="power")`.
 
 ### Betfair results, tuple ladders, and price history (API 2.11)
 
@@ -124,13 +131,13 @@ Stream replay covers up to 30 minutes (`resync` or `409 cursor_expired` may
 arrive sooner under peak load). Start a fresh REST snapshot after expiry.
 
 For bookmaker links and Apollo race IDs, read `client.events.retrieve(race.id).links`.
-Each link has a `source_id`, optional `url` and a list of `native_ids`.
+Each link has a `source_id`, optional `url` and a list of `external_ids`.
 
 ### Compact comparisons and recent form
 
 ```python
 summary = client.events.summary(
-    race.id, source_kind="bookmaker", market=["win", "place"], max_age=120
+    race.id, kind="fixed", market=["win", "place"], max_age=120
 )
 for runner in summary.summary:
     for price in runner.prices:
@@ -153,8 +160,11 @@ streamable `EventSnapshot` with a non-nullable `stream` continuation.
 For single-quote REST lookups, filter `client.odds.list()` by natural key:
 `client.odds.list(event=race.id, market="win", entrant=runner.id, source="sportsbet", include="settled")`.
 Pagination accepts `after`/`before` both alone and with identical filters.
-Use `include="enrichment"` (with optional `pool=["win", "place"]` for dividends)
-and `include="firstFull"` when you want historical first-full book cards on REST.
+Use `include="dividends"` (with optional `pool=["win", "place"]`),
+`include="profile"`, `include="notes"`, and `include="firstFull"` when you want
+historical first-full book cards on REST. Filter `/v2/sources` by `region=`,
+`kind=`, or `pricing_group=`, and pass `main_only=True` to restrict snapshots
+and streams to main markets/lines.
 
 ### Is a source's card fully priced?
 
@@ -168,13 +178,13 @@ for row in card.coverage:
     book = row.book
     if book is None:
         continue
-    print(row.source_id, row.market, book.status, f"{book.priced}/{book.active}")
+    print(row.source_id, row.market, row.status, f"{book.priced}/{book.active}", book.full)
     if book.first_full:                  # opt-in on REST; emitted once on SSE
         print(book.full_at, {p.entrant_id: p.price for p in book.first_full})
 ```
 
-- `book.status` is `"unpriced"`, `"partial"` or `"full"`
-  (`CoverageBookStatuses.FULL`).
+- `row.status` is `"open"`, `"suspended"`, or `"closed"` (`CoverageStatuses`).
+- `book.full` is `True` when every active entrant has a live price.
 - `book.first_full` is omitted by default on REST (`include="firstFull"` opts in)
   and emitted once on SSE when `full_at` first appears. `card.apply(frame)`
   preserves already-captured `first_full` across subsequent `CoverageFrame` updates.
@@ -198,8 +208,9 @@ with client.follow(card) as live:
 
 To keep the card itself current, apply each frame to it.
 `card.apply(frame)` enforces monotonic `rev` fencing against stale replay
-frames, preserves `entrant.enrichment` and `coverage.book.first_full`, handles
-`MarketFrame`, and applies domain-aware `event.status` folding:
+frames, preserves `entrant.profile`, `entrant.notes`, and
+`coverage.book.first_full`, handles `MarketFrame`, and applies domain-aware
+`event.status` folding:
 
 ```python
 with client.follow(card) as live:
@@ -263,7 +274,7 @@ path and query (cursor and `snapshot=none` set), for clients other than this
 SDK. `client.follow(snap)` sends it for you.
 
 Within one race a price frame always arrives before the coverage frame whose
-`book` it completed. The first coverage frame with `book.status == "full"`
+`book` it completed. The first coverage frame with `book.full == True`
 therefore means you already hold every price in that book.
 [`examples/first_full_book.py`](examples/first_full_book.py) uses this to
 record the first full Sportsbet win card for every greyhound race in a day,

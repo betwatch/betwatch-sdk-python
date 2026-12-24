@@ -40,6 +40,7 @@ class RacingScope:
     market: tuple[RequestMarket, ...]
     outcome: tuple[str, ...]
     market_kind: tuple[str, ...]
+    main_only: bool
     entrant: tuple[str, ...]
     source: tuple[str, ...]
     start_from: str | None
@@ -57,6 +58,7 @@ class RacingScope:
         market: RequestMarket | Sequence[RequestMarket] | None = None,
         outcome: str | Sequence[str] | None = None,
         market_kind: str | Sequence[str] | None = None,
+        main_only: bool = False,
         entrant: str | Sequence[str] | None = None,
         source: str | Sequence[str] | None = None,
         start_from: datetime | str | None = None,
@@ -71,12 +73,13 @@ class RacingScope:
         object.__setattr__(self, "market", _many(market, name="market"))
         object.__setattr__(self, "outcome", _many(outcome, name="outcome"))
         object.__setattr__(self, "market_kind", _many(market_kind, name="market_kind"))
+        object.__setattr__(self, "main_only", bool(main_only))
         object.__setattr__(self, "entrant", _many(entrant, name="entrant"))
         object.__setattr__(self, "source", _many(source, name="source"))
         object.__setattr__(self, "start_from", format_time(start_from, name="start_from"))
         object.__setattr__(self, "start_to", format_time(start_to, name="start_to"))
 
-    def _stream_filters(self) -> dict[str, tuple[str, ...] | str | None]:
+    def _stream_filters(self) -> dict[str, tuple[str, ...] | str | bool | None]:
         return {
             "sport": self.sport,
             "country": self.country,
@@ -87,6 +90,7 @@ class RacingScope:
             "market": self.market,
             "outcome": self.outcome,
             "marketKind": self.market_kind,
+            "mainOnly": True if self.main_only else None,
             "entrant": self.entrant,
             "source": self.source,
             "startFrom": self.start_from,
@@ -106,6 +110,7 @@ class RacingScope:
         market: Sequence[str],
         outcome: Sequence[str] = (),
         market_kind: Sequence[str] = (),
+        main_only: bool = False,
         entrant: Sequence[str],
         source: Sequence[str],
         start_from: str | None,
@@ -122,6 +127,7 @@ class RacingScope:
             market=market,
             outcome=outcome,
             market_kind=market_kind,
+            main_only=main_only,
             entrant=entrant,
             source=source,
             start_from=start_from,

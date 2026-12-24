@@ -3,13 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from .common import Model
-from .enums import (
-    CoverageBookStatus,
-    CoverageState,
-    ExchangeMarketState,
-    MarketKey,
-    MarketState,
-)
+from .enums import CoverageStatus, ExchangeMarketState, MarketKey
 
 
 class EachWayTerms(Model):
@@ -62,19 +56,19 @@ class CoverageBookPrice(Model):
 class CoverageBook(Model):
     """How much of a market one source has priced, counted over active entrants.
 
-    - `status`: `"unpriced"`, `"partial"`, or `"full"`.
     - `active`: entrants not scratched, not a vacant box, and not a reserve that
       has not taken a box.
     - `priced`: active entrants with a current price from this source.
+    - `full`: True when every active entrant has a current price.
     - `full_at`: when the book first became full. Set once; a later scratching
       or suspension does not move it.
     - `first_full`: every active entrant's price at `full_at` — opt-in on REST
       (`include="firstFull"`), emitted once on SSE when `full_at` first appears.
     """
 
-    status: CoverageBookStatus
     active: int
     priced: int
+    full: bool = False
     full_at: datetime | None = None
     first_full: list[CoverageBookPrice] | None = None
 
@@ -82,24 +76,24 @@ class CoverageBook(Model):
 class Coverage(Model):
     """One source's coverage of one market.
 
-    Keyed naturally by `(event_id, market, source_id)`. `book` reports how many
-    active runners are priced; `exchange` carries Betfair market-level metadata;
-    `each_way` and `terms` carry UK/international bookmaker concessions.
+    Keyed naturally by `(event_id, market, source_id)`. `status` is `"open"`,
+    `"suspended"`, or `"closed"`. `book` reports how many active runners are
+    priced (`book.full` for whether the card is full); `exchange` carries
+    Betfair market-level metadata; `each_way` and `terms` carry UK/international
+    bookmaker concessions.
     """
 
     event_id: str
     market: MarketKey
     source_id: str
-    state: CoverageState
+    status: CoverageStatus
     places_paid: int | None = None
     each_way: EachWayTerms | None = None
     terms: MarketTerms | None = None
-    market_state: MarketState | None = None
-    observed_state: CoverageState | None = None
     book: CoverageBook | None = None
     exchange: ExchangeMarket | None = None
     rev: str | None = None
-    observed_at: datetime | None = None
+    updated_at: datetime | None = None
 
     @property
     def natural_key(self) -> tuple[str, str, str]:

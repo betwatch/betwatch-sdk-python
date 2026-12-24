@@ -47,6 +47,7 @@ class RateLimit:
     limit: int | None = None
     remaining: int | None = None
     reset: int | None = None
+    cost: int | None = None
     monthly_limit: int | None = None
     monthly_used: int | None = None
     monthly_remaining: int | None = None
@@ -59,6 +60,7 @@ class RateLimit:
             limit=_int(headers, BudgetHeaders.LIMIT),
             remaining=_int(headers, BudgetHeaders.REMAINING),
             reset=_int(headers, BudgetHeaders.RESET),
+            cost=_int(headers, BudgetHeaders.COST),
             monthly_limit=_int(headers, BudgetHeaders.MONTHLY_LIMIT),
             monthly_used=_int(headers, BudgetHeaders.MONTHLY_USED),
             monthly_remaining=_int(headers, BudgetHeaders.MONTHLY_REMAINING),

@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator, Iterator, Sequence
 from typing import TYPE_CHECKING
 
 from .._base_client import list_query
-from ..types.enums import SourceIncludeFlag
+from ..types.enums import RequestSourceKind, SourceIncludeFlag
 from ..types.source import Source, SourcePage
 from ._pagination import awalk, walk
 
@@ -23,6 +23,9 @@ class Sources:
         before: str | None = None,
         limit: int | None = None,
         source: Sequence[str] | str | None = None,
+        region: Sequence[str] | str | None = None,
+        kind: Sequence[RequestSourceKind] | RequestSourceKind | None = None,
+        pricing_group: Sequence[str] | str | None = None,
         event: str | None = None,
         include: Sequence[SourceIncludeFlag] | SourceIncludeFlag | None = None,
     ) -> SourcePage:
@@ -33,6 +36,9 @@ class Sources:
                 before=before,
                 limit=limit,
                 source=source,
+                region=region,
+                kind=kind,
+                pricing_group=pricing_group,
                 event=event,
                 include=include,
             ),
@@ -44,6 +50,9 @@ class Sources:
         *,
         limit: int | None = None,
         source: Sequence[str] | str | None = None,
+        region: Sequence[str] | str | None = None,
+        kind: Sequence[RequestSourceKind] | RequestSourceKind | None = None,
+        pricing_group: Sequence[str] | str | None = None,
         event: str | None = None,
         include: Sequence[SourceIncludeFlag] | SourceIncludeFlag | None = None,
     ) -> Iterator[Source]:
@@ -57,6 +66,9 @@ class Sources:
             return self.list(
                 limit=limit,
                 source=source,
+                region=region,
+                kind=kind,
+                pricing_group=pricing_group,
                 event=event,
                 include=include,
                 after=after,
@@ -76,6 +88,9 @@ class AsyncSources:
         before: str | None = None,
         limit: int | None = None,
         source: Sequence[str] | str | None = None,
+        region: Sequence[str] | str | None = None,
+        kind: Sequence[RequestSourceKind] | RequestSourceKind | None = None,
+        pricing_group: Sequence[str] | str | None = None,
         event: str | None = None,
         include: Sequence[SourceIncludeFlag] | SourceIncludeFlag | None = None,
     ) -> SourcePage:
@@ -86,6 +101,9 @@ class AsyncSources:
                 before=before,
                 limit=limit,
                 source=source,
+                region=region,
+                kind=kind,
+                pricing_group=pricing_group,
                 event=event,
                 include=include,
             ),
@@ -97,6 +115,9 @@ class AsyncSources:
         *,
         limit: int | None = None,
         source: Sequence[str] | str | None = None,
+        region: Sequence[str] | str | None = None,
+        kind: Sequence[RequestSourceKind] | RequestSourceKind | None = None,
+        pricing_group: Sequence[str] | str | None = None,
         event: str | None = None,
         include: Sequence[SourceIncludeFlag] | SourceIncludeFlag | None = None,
     ) -> AsyncIterator[Source]:
@@ -110,6 +131,9 @@ class AsyncSources:
             return await self.list(
                 limit=limit,
                 source=source,
+                region=region,
+                kind=kind,
+                pricing_group=pricing_group,
                 event=event,
                 include=include,
                 after=after,

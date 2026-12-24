@@ -5,7 +5,7 @@ from datetime import datetime
 import msgspec
 
 from .common import Model, NamedPerson, Parent
-from .enums import DeductionKind, EntryState
+from .enums import DeductionKind
 from .page import Page
 
 
@@ -34,22 +34,29 @@ class EntrantNoteRun(Model):
     starts_ago: int | None = None
     venue_name: str | None = None
     event_id: str | None = None
-    start_time: datetime | None = None
+    scheduled_start_at: datetime | None = None
     race_number: int | None = None
-    distance: int | None = None
+    distance_meters: int | None = None
 
 
 class EntrantNote(Model):
-    """Structured race-call / editorial note attached under `include="enrichment"`."""
+    """Structured race-call / editorial note attached under `include="notes"`."""
 
     text: str
-    signal: str
+    tag: str
     category: str
     phase: str
     impact: str | None = None
-    basis: str | None = None
-    marker_metres: int | None = None
+    kind: str | None = None
+    marker_meters: int | None = None
     run: EntrantNoteRun | None = None
+
+
+class EntrantNotes(Model):
+    """Pre-race and post-race editorial notes attached under `include="notes"`."""
+
+    pre_race: list[EntrantNote] = []
+    post_race: list[EntrantNote] = []
 
 
 class EntrantRacing(Model):
@@ -69,16 +76,14 @@ class EntrantRacing(Model):
     trainer: NamedPerson | None = None
 
 
-class EntrantEnrichment(Model):
-    """Static runner enrichment attached only with `include="enrichment"` on REST."""
+class EntrantProfile(Model):
+    """Static runner profile (form and breeding) attached under `include="profile"`."""
 
     form: str | None = None
-    sex: str | None = None
     colour: str | None = None
+    sex: str | None = None
     sire: Parent | None = None
     dam: Parent | None = None
-    pre_race_notes: list[EntrantNote] = []
-    post_race_notes: list[EntrantNote] = []
 
 
 class Entrant(Model):
@@ -86,11 +91,12 @@ class Entrant(Model):
     event_id: str
     competitor_id: str
     name: str
-    entry_state: EntryState
     scratched: bool = False
     vacant: bool = False
+    omitted: bool = False
     racing: EntrantRacing = msgspec.field(default_factory=EntrantRacing)
-    enrichment: EntrantEnrichment | None = None
+    profile: EntrantProfile | None = None
+    notes: EntrantNotes | None = None
     updated_at: datetime | None = None
 
     @property

@@ -158,6 +158,7 @@ def test_every_declared_header_reaches_a_rate_limit_field(spec: dict[str, Any]) 
                 BudgetHeaders.LIMIT: "300",
                 BudgetHeaders.REMAINING: "299",
                 BudgetHeaders.RESET: "41",
+                BudgetHeaders.COST: "1",
                 BudgetHeaders.MONTHLY_LIMIT: "100000",
                 BudgetHeaders.MONTHLY_USED: "58",
                 BudgetHeaders.MONTHLY_REMAINING: "99942",
@@ -170,13 +171,15 @@ def test_every_declared_header_reaches_a_rate_limit_field(spec: dict[str, Any]) 
         BudgetHeaders.LIMIT: limits.limit,
         BudgetHeaders.REMAINING: limits.remaining,
         BudgetHeaders.RESET: limits.reset,
+        BudgetHeaders.COST: limits.cost,
         BudgetHeaders.MONTHLY_LIMIT: limits.monthly_limit,
         BudgetHeaders.MONTHLY_USED: limits.monthly_used,
         BudgetHeaders.MONTHLY_REMAINING: limits.monthly_remaining,
         BudgetHeaders.MONTHLY_RESET: limits.monthly_reset,
     }
-    assert declared == set(parsed), f"unhandled: {sorted(declared - set(parsed))}"
-    assert all(value is not None for value in parsed.values())
+    assert declared <= set(parsed), f"unhandled: {sorted(declared - set(parsed))}"
+    assert all(parsed[name] is not None for name in declared)
+    assert limits.cost == 1
     assert limits.monthly_reset is not None and limits.monthly_reset.month == 9
 
 
@@ -335,9 +338,9 @@ def test_odds_history_decodes_when_requested() -> None:
         "/v2/odds",
         b'{"eventId":"evt_1","market":"win","entrantId":"ent_1",'
         b'"sourceId":"sportsbet","kind":"fixed",'
-        b'"state":"available","confirmation":"confirmed","price":3.4,"history":['
-        b'{"price":4.0,"updatedAt":"2026-08-17T03:00:00Z"},'
-        b'{"price":3.4,"updatedAt":"2026-08-17T04:00:00Z"}]}',
+        b'"status":"open","price":3.4,"history":['
+        b'{"price":4.0,"at":"2026-08-17T03:00:00Z"},'
+        b'{"price":3.4,"at":"2026-08-17T04:00:00Z"}]}',
         Odds,
     )
     assert odds.history is not None
@@ -534,7 +537,7 @@ def test_the_sdk_no_longer_rewrites_responses_or_queries(spec: dict[str, Any]) -
 
 
 def test_sdk_reads_the_2_2_book_fields(spec: dict[str, Any]) -> None:
-    """Every field 2.2.0 added to coverage has a typed attribute to land in."""
+    """Every field on coverage and coverage book has a typed attribute to land in."""
     import msgspec
 
     from betwatch.types.coverage import Coverage, CoverageBook, CoverageBookPrice
@@ -547,9 +550,9 @@ def test_sdk_reads_the_2_2_book_fields(spec: dict[str, Any]) -> None:
     assert set(schemas["PublicCoverageBook"]["properties"]) <= fields(CoverageBook)
     assert set(schemas["PublicCoverageBookPrice"]["properties"]) <= fields(CoverageBookPrice)
     assert "book" in fields(Coverage)
-    statuses = schemas["PublicCoverageBook"]["properties"]["status"]["enum"]
+    statuses = schemas["PublicCoverage"]["properties"]["status"]["enum"]
     from typing import get_args
 
-    from betwatch.types.enums import CoverageBookStatus
+    from betwatch.types.enums import CoverageStatus
 
-    assert set(statuses) | {"unknown"} == set(get_args(CoverageBookStatus))
+    assert set(statuses) | {"unknown"} == set(get_args(CoverageStatus))

@@ -67,10 +67,10 @@ def test_firehose_prints_ordinary_odds_frame_without_verbose(monkeypatch, tmp_pa
         b'id: cur_0\nevent: ready\ndata: {"cursor":"cur_0"}\n\n'
         b'id: cur_1\nevent: odds\ndata: {"eventId":"evt_1","entrantId":"ent_1",'
         b'"market":"win","sourceId":"sportsbet","kind":"fixed",'
-        b'"state":"available","confirmation":"confirmed","price":3.5}\n\n'
+        b'"status":"open","price":3.5}\n\n'
         b'id: cur_2\nevent: odds\ndata: {"eventId":"evt_1","entrantId":"ent_1",'
         b'"market":"win","sourceId":"sportsbet","kind":"fixed",'
-        b'"state":"available","confirmation":"confirmed","price":3.5}\n\n'
+        b'"status":"open","price":3.5}\n\n'
     )
     calls = 0
 

@@ -177,7 +177,11 @@ def main(argv: list[str] | None = None) -> None:
                                 print(ts, "market", m.event_id, m.market, m.state, flush=True)
                             elif isinstance(frame, EntrantFrame):
                                 runner = frame.data
-                                mark = "scr" if runner.scratched else runner.entry_state
+                                mark = (
+                                    "scr"
+                                    if runner.scratched
+                                    else ("omitted" if runner.omitted else "active")
+                                )
                                 print(
                                     ts,
                                     "entrant",
@@ -195,8 +199,12 @@ def main(argv: list[str] | None = None) -> None:
                                     c.source_id,
                                     c.event_id,
                                     c.market,
-                                    c.state,
-                                    c.book.status if c.book else "uncounted",
+                                    c.status,
+                                    "full"
+                                    if (c.book and c.book.full)
+                                    else "partial"
+                                    if c.book
+                                    else "uncounted",
                                     flush=True,
                                 )
                             else:

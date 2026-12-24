@@ -27,7 +27,6 @@ from zoneinfo import ZoneInfo
 from betwatch import (
     Betwatch,
     Coverage,
-    CoverageBookStatuses,
     CoverageFrame,
     RacingScope,
     ResyncRequired,
@@ -108,7 +107,7 @@ def main(argv: list[str] | None = None) -> None:
                     prices.setdefault(quote.event_id, {})[quote.entrant_id] = quote.price
             for row in page.coverage:
                 book = row.book
-                if book and book.status == CoverageBookStatuses.FULL:
+                if book and book.full:
                     if row.event_id not in recorded:
                         recorded.add(row.event_id)
                         record(row, prices.get(row.event_id, {}), "snapshot")
@@ -134,7 +133,7 @@ def main(argv: list[str] | None = None) -> None:
                             continue
                         row = frame.data
                         book = row.book
-                        if book is None or book.status != CoverageBookStatuses.FULL:
+                        if book is None or not book.full:
                             continue
                         if row.event_id in recorded:
                             continue

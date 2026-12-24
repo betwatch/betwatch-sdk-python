@@ -19,7 +19,7 @@ def test_decoder_parses_named_event_and_keeps_last_event_id() -> None:
         b"event: odds\n"
         b'data: {"eventId":"evt_1","market":"win","entrantId":"ent_1",'
         b'"sourceId":"sportsbet","kind":"fixed",'
-        b'"state":"available","confirmation":"confirmed","price":3.2}\n'
+        b'"status":"open","price":3.2}\n'
         b"\n"
     )
     events = list(SSEDecoder().iter_bytes(iter([raw[:17], raw[17:40], raw[40:]])))
@@ -40,7 +40,7 @@ def test_odds_set_frame_decodes_live_shaped_rows() -> None:
         b'data: {"eventId":"evt_1","market":"win","items":['
         b'{"eventId":"evt_1","market":"win","entrantId":"ent_1",'
         b'"sourceId":"ladbrokes","kind":"fixed",'
-        b'"state":"available","confirmation":"confirmed","price":4.2}]}\n'
+        b'"status":"open","price":4.2}]}\n'
         b"\n"
     )
     events = list(SSEDecoder().iter_bytes(iter([raw])))
@@ -104,13 +104,19 @@ def test_error_frame_other_codes_are_status_errors() -> None:
 
 
 def test_frame_from_sse_raises_resync_and_stops_retry() -> None:
-    raw = b'id: cur_rs\nevent: resync\ndata: {"reason":"canonical_merge","resyncToken":"rst_1"}\n\n'
+    raw = b'id: cur_rs\nevent: resync\ndata: {"reason":"entity_merged","resyncToken":"rst_1"}\n\n'
     events = list(SSEDecoder().iter_bytes(iter([raw])))
     with pytest.raises(ResyncRequired) as raised:
         frame_from_sse(events[0])
     assert raised.value.cursor == "cur_rs"
-    assert raised.value.reason == "canonical_merge"
+    assert raised.value.reason == "entity_merged"
     assert raised.value.resync_token == "rst_1"
+
+    # Unknown future resync reasons still decode cleanly as "unknown".
+    future = b'id: cur_f\nevent: resync\ndata: {"reason":"shard_rebalanced"}\n\n'
+    with pytest.raises(ResyncRequired) as raised_future:
+        frame_from_sse(list(SSEDecoder().iter_bytes(iter([future])))[0])
+    assert raised_future.value.reason == "unknown"
 
 
 def test_watch_spends_the_resync_token_on_its_re_snapshot() -> None:
@@ -122,7 +128,7 @@ def test_watch_spends_the_resync_token_on_its_re_snapshot() -> None:
     snapshot_params: list[dict[str, str]] = []
     streams = iter(
         [
-            b'id: cur_rs\nevent: resync\ndata: {"reason":"canonical_merge","resyncToken":"rst_1"}\n\n',
+            b'id: cur_rs\nevent: resync\ndata: {"reason":"entity_merged","resyncToken":"rst_1"}\n\n',
             b'id: cur_2\nevent: sync\ndata: {"cursor":"cur_2"}\n\n',
         ]
     )
@@ -175,13 +181,12 @@ def test_resume_replays_a_withdrawal_that_failed_to_decode(monkeypatch) -> None:
         "market": "win",
         "sourceId": "sportsbet",
         "kind": "fixed",
-        "state": "available",
-        "confirmation": "confirmed",
+        "status": "open",
         "price": 3.4,
     }
     snapshot = json.loads(_snapshot_bytes("cur_rest"))
     snapshot["odds"] = [quote]
-    withdrawn = {**quote, "state": "withdrawn", "price": None}
+    withdrawn = {**quote, "status": "withdrawn", "price": None}
     clear = b"event: odds\nid: cur_clear\ndata: " + json.dumps(withdrawn).encode() + b"\n\n"
     streams = {
         "cur_rest": b'event: sync\nid: cur_sync\ndata: {"cursor":"cur_sync"}\n\n'
@@ -257,7 +262,7 @@ def test_empty_event_id_fails_closed_instead_of_reusing_stale_cursor() -> None:
 
 
 def test_decoder_handles_crlf_and_multiline_data() -> None:
-    raw = b'id: cur_coverage\r\nevent: coverage\r\ndata: {"eventId":"evt_1","market":"win",\r\ndata: "sourceId":"sportsbet","state":"priced"}\r\n\r\n'
+    raw = b'id: cur_coverage\r\nevent: coverage\r\ndata: {"eventId":"evt_1","market":"win",\r\ndata: "sourceId":"sportsbet","status":"open"}\r\n\r\n'
     events = list(SSEDecoder().iter_bytes(iter([raw])))
     assert len(events) == 1
     frame = frame_from_sse(events[0])
@@ -486,7 +491,7 @@ def test_resume_reconnects_with_the_last_frame_id_not_the_original_cursor() -> N
     row = (
         b'{"eventId":"evt_1","market":"win","entrantId":"ent_1",'
         b'"sourceId":"sportsbet","kind":"fixed",'
-        b'"state":"available","confirmation":"confirmed","price":3.4}'
+        b'"status":"open","price":3.4}'
     )
     first = b'event: sync\nid: cur_sync\ndata: {"cursor":"cur_sync"}\n\n'
     first += b"event: odds\nid: cur_last\ndata: " + row + b"\n\n"

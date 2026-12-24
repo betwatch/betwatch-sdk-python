@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from .common import Model, Pool
 from .coverage import Coverage
-from .enums import SourceKind
+from .enums import SourceKind, SourceStatus
 from .page import Page
 
 
@@ -19,7 +19,7 @@ class Source(Model):
     pricing_group: str | None = None
     capabilities: list[str] = []
     pool: Pool | None = None
-    activity: str = "unknown"
+    status: SourceStatus = "unknown"
     event_id: str | None = None
     coverage: list[Coverage] = []
 

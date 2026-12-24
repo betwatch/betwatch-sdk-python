@@ -75,7 +75,7 @@ def _exchange_market_sig(exchange: ExchangeMarket | None) -> Any:
 def _book_sig(book: CoverageBook | None) -> Any:
     if book is None:
         return None
-    return (book.status, book.active, book.priced, book.full_at)
+    return (book.full, book.active, book.priced, book.full_at)
 
 
 def _result_sig(result: EventResult | None) -> Any:
@@ -113,8 +113,7 @@ def _odds_sig(row: Odds) -> tuple[_Key, Any]:
             row.kind,
             row.price,
             row.last_price,
-            row.state,
-            row.confirmation,
+            row.status,
             row.places_paid,
             _exchange_runner_sig(ex) if ex is not None else None,
         ),
@@ -153,7 +152,7 @@ def _identity(item: Any) -> tuple[_Key, Any] | None:
             ("entrant", item.id),
             (
                 item.scratched,
-                item.entry_state,
+                item.omitted,
                 item.vacant,
                 racing.number,
                 racing.barrier,
@@ -184,9 +183,7 @@ def _identity(item: Any) -> tuple[_Key, Any] | None:
         return (
             ("coverage", item.event_id, item.market, item.source_id),
             (
-                item.state,
-                item.market_state,
-                item.observed_state,
+                item.status,
                 item.places_paid,
                 ew,
                 terms,

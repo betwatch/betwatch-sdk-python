@@ -281,8 +281,8 @@ def test_natural_key_odds_lookup_and_no_retrieve_method() -> None:
             200,
             content=b'{"$schema":"https://x/OddsPage.json","items":[{'
             b'"eventId":"evt_1","market":"win","entrantId":"ent_1",'
-            b'"sourceId":"sportsbet","kind":"fixed","state":"available",'
-            b'"confirmation":"confirmed","price":3.4,"rev":"0000000000000001"}]}',
+            b'"sourceId":"sportsbet","kind":"fixed","status":"open",'
+            b'"price":3.4,"rev":"0000000000000001"}]}',
         )
     )
     client = _client(raw, max_retries=0)

@@ -3,14 +3,13 @@ from __future__ import annotations
 from datetime import datetime
 
 from .common import Model, PriceLevel
-from .enums import ConfirmationState, ExchangeOutcomeState, MarketKey, OddsState, PriceKind
+from .enums import ExchangeOutcomeState, MarketKey, OddsStatus, PriceKind
 from .page import Page
 
 
 class OddsHistoryItem(Model):
     price: float
-    updated_at: datetime
-    observed_at: datetime | None = None
+    at: datetime
 
 
 class ExchangeSP(Model):
@@ -57,32 +56,28 @@ class Odds(Model):
 
     Tradability invariant:
     - Fixed and tote quotes (`kind in ("fixed", "tote")`) populate `price` ONLY
-      when `state == "available"` and `confirmation == "confirmed"`; non-tradable
-      retained prices live in `last_price`.
+      when `status == "open"`; non-tradable retained prices live in `last_price`.
     - Exchange quotes (`kind == "exchange"`) populate `exchange.back` and
-      `exchange.lay` ONLY when `state == "available"` and
-      `confirmation == "confirmed"`. Read `.best_back`, `.best_back_size`,
-      `.best_lay`, `.best_lay_size`, and `.last_traded` for top-of-book access.
+      `exchange.lay` ONLY when `status == "open"`. Read `.best_back`,
+      `.best_back_size`, `.best_lay`, `.best_lay_size`, and `.last_traded` for
+      top-of-book access.
     """
 
     event_id: str
     market: MarketKey
     source_id: str
     kind: PriceKind
-    state: OddsState
+    status: OddsStatus
     entrant_id: str | None = None
     outcome_key: str | None = None
     places_paid: int | None = None
-    confirmation: ConfirmationState | None = None
     price: float | None = None
     last_price: float | None = None
     exchange: ExchangeRunner | None = None
     history: list[OddsHistoryItem] | None = None
-    first_recorded: OddsHistoryItem | None = None
-    last_recorded: OddsHistoryItem | None = None
+    initial: OddsHistoryItem | None = None
     rev: str | None = None
     checked_at: datetime | None = None
-    observed_at: datetime | None = None
     updated_at: datetime | None = None
 
     @property
