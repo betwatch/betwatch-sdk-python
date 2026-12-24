@@ -2484,7 +2484,7 @@
             "type": "string"
           },
           "region": {
-            "description": "Lowercase ISO 3166-1 alpha-2 licensing country (e.g. au, nz, gb, us). Absent on global exchanges.",
+            "description": "Lowercase ISO 3166-1 alpha-2 licensing country (e.g. au, nz, gb, za, us). Absent on global exchanges.",
             "type": "string"
           },
           "status": {
