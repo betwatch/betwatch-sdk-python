@@ -218,7 +218,7 @@ class Events:
         """Read a compact point-in-time price comparison (`GET /v2/events/{id}/summary`).
 
         Returns per-runner/per-outcome best price, `best_source_ids` (including ties),
-        median, `source_count`, and check timestamps for confirmed available quotes
+        median, `source_count`, and check timestamps for open available quotes
         checked within `max_age` seconds (server default 120; pass `0` to disable).
         """
         return self._client._get(

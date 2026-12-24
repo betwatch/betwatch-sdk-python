@@ -36,7 +36,7 @@ def test_snapshot_and_page_decode_nested_collections() -> None:
         b'"event":{"id":"evt_1","sport":"thoroughbred","name":"R1",'
         b'"scheduledStartAt":"2026-08-14T04:00:00Z","status":"open","racing":{"raceNumber":1}},'
         b'"entrants":[{"id":"ent_1","eventId":"evt_1","competitorId":"cmp_1","name":"A",'
-        b'"entryState":"listed","racing":{"number":1}}],'
+        b'"racing":{"number":1}}],'
         b'"markets":[{"eventId":"evt_1","market":"win","kind":"win","state":"unsettled"}],'
         b'"odds":[],"coverage":[]}'
     )
@@ -175,7 +175,7 @@ def test_snapshot_price_helpers() -> None:
         b'"event":{"id":"evt_1","sport":"thoroughbred","name":"R1",'
         b'"scheduledStartAt":"2026-08-14T04:00:00Z","status":"open","racing":{}},'
         b'"entrants":[{"id":"ent_1","eventId":"evt_1","competitorId":"cmp_1","name":"A",'
-        b'"entryState":"listed","racing":{"number":4}}],'
+        b'"racing":{"number":4}}],'
         b'"markets":[],'
         b'"odds":[{"eventId":"evt_1","market":"win",'
         b'"sourceId":"sportsbet","kind":"fixed",'
@@ -301,12 +301,8 @@ def test_event_snapshot_apply_upserts_live_frames() -> None:
     card = msgspec.json.decode(
         b'{"stream":{"cursor":"c"},"event":{"id":"evt_1","sport":"thoroughbred","name":"R1",'
         b'"scheduledStartAt":"2026-08-14T04:00:00Z","status":"open","racing":{"raceNumber":1}},'
-        b'"entrants":[{"id":"ent_1","eventId":"evt_1","competitorId":"c","name":"A",'
-        b'"entryState":"listed"}],"markets":[],"odds":['
-        + odds("sb", 3.0)
-        + b","
-        + odds("tab", 2.5)
-        + b"]}",
+        b'"entrants":[{"id":"ent_1","eventId":"evt_1","competitorId":"c","name":"A"}],'
+        b'"markets":[],"odds":[' + odds("sb", 3.0) + b"," + odds("tab", 2.5) + b"]}",
         type=EventSnapshot,
     )
     assert card.apply(frame_for_event("odds", "c1", odds("tab", 4.0))) is True
@@ -536,8 +532,8 @@ def test_event_snapshot_secondary_index_sort_and_withdrawn_tombstone() -> None:
     card = msgspec.json.decode(
         b'{"stream":{"cursor":"c"},"event":{"id":"evt_1","sport":"thoroughbred","name":"R1",'
         b'"scheduledStartAt":"2026-08-14T04:00:00Z","status":"open"},'
-        b'"entrants":[{"id":"ent_1","eventId":"evt_1","competitorId":"c1","name":"A","entryState":"listed"},'
-        b'{"id":"ent_2","eventId":"evt_1","competitorId":"c2","name":"B","entryState":"listed"}],'
+        b'"entrants":[{"id":"ent_1","eventId":"evt_1","competitorId":"c1","name":"A"},'
+        b'{"id":"ent_2","eventId":"evt_1","competitorId":"c2","name":"B"}],'
         b'"odds":['
         + odds_bytes("sb", 3.0, rev="0000000000000001")
         + b","
@@ -642,7 +638,7 @@ def test_event_snapshot_to_records_has_consistent_iso_timestamps() -> None:
     card = msgspec.json.decode(
         b'{"stream":{"cursor":"c"},"event":{"id":"evt_1","sport":"thoroughbred","name":"R1",'
         b'"scheduledStartAt":"2026-08-14T04:00:00Z","status":"open"},'
-        b'"entrants":[{"id":"ent_1","eventId":"evt_1","competitorId":"c","name":"A","entryState":"listed"}],'
+        b'"entrants":[{"id":"ent_1","eventId":"evt_1","competitorId":"c","name":"A"}],'
         b'"odds":[{"eventId":"evt_1","entrantId":"ent_1","market":"win",'
         b'"sourceId":"sportsbet","kind":"fixed",'
         b'"status":"open","price":3.5,'

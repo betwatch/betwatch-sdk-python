@@ -4,7 +4,7 @@ The stream republishes current state — on bootstrap, on reconnect, and when a
 source re-asserts a price it already sent. Almost every consumer wants "tell me
 what moved", and writing that by hand means knowing which field of each frame
 counts as its state: a price for odds, a status/result for an event, scratched,
-entry state and racing details for a runner, state and book for coverage. That
+vacant, omitted and racing details for a runner, status and book for coverage. That
 knowledge belongs here, not in every caller.
 
     tracker = ChangeTracker()
@@ -81,7 +81,7 @@ def _book_sig(book: CoverageBook | None) -> Any:
 def _result_sig(result: EventResult | None) -> Any:
     if result is None:
         return None
-    # Match server-side dedupe: ignore updated_at and snapshot-only entrants enrichment.
+    # Match server-side dedupe: ignore updated_at and snapshot-only entrant metadata.
     return (
         result.state,
         result.completeness,

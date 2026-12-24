@@ -59,7 +59,7 @@ class Odds(Model):
 
     Quotes carry no synthetic ID. Every quote is uniquely identified by its
     natural 4-tuple `(event_id, market, entrant_id or outcome_key, source_id)`
-    available via `.natural_key` (alias `.composite_key`).
+    available via `.natural_key`.
 
     Tradability invariant:
     - Fixed and tote quotes (`kind in ("fixed", "tote")`) populate `price` ONLY
@@ -97,11 +97,6 @@ class Odds(Model):
     def natural_key(self) -> tuple[str, str, str, str]:
         """Natural composite quote identity `(event_id, market, selection, source_id)`."""
         return (self.event_id, self.market, self.selection, self.source_id)
-
-    @property
-    def composite_key(self) -> tuple[str, str, str, str]:
-        """Alias for `natural_key`."""
-        return self.natural_key
 
     @property
     def best_back(self) -> float | None:

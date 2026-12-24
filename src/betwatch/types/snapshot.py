@@ -25,13 +25,12 @@ from .stream import (
     StreamEvent,
     StreamFrame,
 )
-from .summary import EventSummary, PriceSummary, RunnerPrices, SelectionSummary
+from .summary import EventSummary, PriceSummary, SelectionSummary
 
 __all__ = [
     "EventSnapshot",
     "EventSummary",
     "PriceSummary",
-    "RunnerPrices",
     "ScopeSnapshot",
     "SelectionSummary",
     "StreamContinuation",
@@ -595,7 +594,7 @@ class ScopeSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
         market: MarketKey = "win",
         source: str | None = None,
     ) -> list[Odds]:
-        """Available, confirmed, domain-aware quotes for one event in this scope."""
+        """Available, domain-aware quotes for one event in this scope."""
         if selection is not None and not _selection_eligible(self, selection):
             return []
         event_id = event.id if isinstance(event, Event) else event
@@ -692,7 +691,7 @@ class EventSnapshot(_IndexedOddsMixin, Model, dict=True, gc=True):
         market: MarketKey = "win",
         source: str | None = None,
     ) -> list[Odds]:
-        """Available, confirmed, domain-aware quotes.
+        """Available, domain-aware quotes.
 
         `entrant` accepts an `Entrant`, a racing `entrant_id`, or a sports
         `outcome_key`. Respects `event.status`: on racing events, `in_progress`

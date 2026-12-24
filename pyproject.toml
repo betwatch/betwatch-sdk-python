@@ -35,7 +35,6 @@ Source = "https://github.com/betwatch/betwatch-sdk-python"
 
 [project.optional-dependencies]
 pandas = ["pandas>=2.2"]
-zstd = []
 
 [dependency-groups]
 dev = [

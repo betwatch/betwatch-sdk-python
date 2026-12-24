@@ -160,7 +160,7 @@ def test_watch_spends_the_resync_token_on_its_re_snapshot() -> None:
 
 
 def test_malformed_known_frame_is_not_downgraded_to_unknown() -> None:
-    raw = b'id: cur_bad\nevent: odds\ndata: {"id":"odd_1"}\n\n'
+    raw = b'id: cur_bad\nevent: odds\ndata: {"eventId":"evt_1"}\n\n'
     event = list(SSEDecoder().iter_bytes(iter([raw])))[0]
     with pytest.raises(StreamDecodeError) as raised:
         frame_from_sse(event)
@@ -246,7 +246,7 @@ async def test_async_failed_frame_keeps_the_snapshot_position(monkeypatch) -> No
 def test_valid_future_frame_remains_forward_compatible() -> None:
     from betwatch import UnknownFrame
 
-    raw = b'id: cur_future\nevent: dividend\ndata: {"amountCents":123}\n\n'
+    raw = b'id: cur_future\nevent: dividend\ndata: {"amount":1.23}\n\n'
     event = list(SSEDecoder().iter_bytes(iter([raw])))[0]
     frame = frame_from_sse(event)
     assert isinstance(frame, UnknownFrame)
@@ -665,8 +665,7 @@ def test_full_snapshot_frames_before_sync_have_no_cursor() -> None:
     raw = (
         b'event: event\ndata: {"id":"evt_1","status":"open"}\n\n'
         b"event: entrant\n"
-        b'data: {"id":"ent_1","eventId":"evt_1","competitorId":"cmp_1","name":"A",'
-        b'"entryState":"listed"}\n\n'
+        b'data: {"id":"ent_1","eventId":"evt_1","competitorId":"cmp_1","name":"A"}\n\n'
         b'id: cur_s\nevent: sync\ndata: {"cursor":"cur_s"}\n\n'
         b'id: cur_2\nevent: event\ndata: {"id":"evt_1","status":"closed"}\n\n'
     )

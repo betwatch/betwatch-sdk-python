@@ -38,9 +38,6 @@ class SelectionSummary(Model):
     prices: list[PriceSummary] = []
 
 
-RunnerPrices = SelectionSummary
-
-
 class EventSummary(Model):
     """Compact point-in-time price comparison (`GET /v2/events/{id}/summary`)."""
 

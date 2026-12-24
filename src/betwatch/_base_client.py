@@ -95,7 +95,7 @@ def validate_compression(compress: StreamCompression | None) -> StreamCompressio
     if compress == "zstd" and "zstd" not in _httpx_decoders.SUPPORTED_DECODERS:
         raise BetwatchError(
             "compress='zstd' requires the 'zstandard' package. "
-            "Install `betwatch[zstd]` (or `zstandard`), or use compress='gzip'."
+            "Install `zstandard`, or use compress='gzip'."
         )
     return compress
 

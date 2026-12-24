@@ -121,7 +121,7 @@ from .stream import (
     UnknownFrame,
     iter_odds,
 )
-from .summary import EventSummary, PriceSummary, RunnerPrices, SelectionSummary
+from .summary import EventSummary, PriceSummary, SelectionSummary
 from .venue import Venue, VenuePage
 
 __all__ = [
@@ -231,7 +231,6 @@ __all__ = [
     "ResultStates",
     "ResyncReason",
     "ResyncReasons",
-    "RunnerPrices",
     "ScopeSnapshot",
     "ScopeSnapshotIncludeFlag",
     "SelectionSummary",
