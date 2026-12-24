@@ -22,7 +22,8 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "httpx>=0.28",
+    # `pip install --pre betwatch` also accepts httpx 1.0 dev builds, which break us.
+    "httpx>=0.28,<1",
     "msgspec>=0.19",
     "zstandard>=0.23",
 ]

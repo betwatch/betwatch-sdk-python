@@ -1,6 +1,6 @@
 # Betwatch Python SDK — agent guide
 
-This is the **public `/v2` REST + SSE** client (`2.x`, on branch `beta`).
+This is the **public `/v2` REST + SSE** client (`2.0.0bN` and date versions such as `2026.12.24b1`, on branch `beta`).
 It is **not** the GraphQL 1.x SDK. There is no `get_races`.
 
 ## Load this first
@@ -67,10 +67,11 @@ fails `pyright` (`reportUnnecessaryComparison`).
 - Do not pass `**params`. Every argument is an explicit keyword.
 - Do not use GraphQL, WebSockets, or `include=card`.
 - Do not treat `ping` frames as data — the SDK swallows them and still advances the cursor.
-- Do not publish from `main` as `2.0.0` until this contract is promoted.
-- Release with `tools/release.sh <version>` on `beta`, then push the branch and tag.
+- Do not publish a stable version (`tools/release.sh --stable`) until this contract is promoted.
+- Release with `tools/release.sh` on `beta`, then push the branch and tag.
   It writes CHANGELOG.md from conventional commits; the tag publishes to PyPI
-  and creates the GitHub release with the same notes. Never hand-edit the version.
+  and creates the GitHub release with the same notes. The script picks the
+  date version (`2026.12.24b1`). Never hand-edit it.
 
 ## Starting a stream
 

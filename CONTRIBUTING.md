@@ -78,9 +78,16 @@ fnox exec -- uv run examples/tui.py --sport harness --country au
 From a clean `beta`:
 
 ```console
-tools/release.sh 2.0.0b4
-git push origin HEAD v2.0.0b4
+tools/release.sh
+git push origin HEAD <tag it printed>
 ```
+
+Versions are [CalVer](https://calver.org) release dates in Brisbane time:
+`2026.12.24b1` is the first beta on 24 December 2026 and `2026.12.24b2` the
+second. Keep the `bN` form until the SDK leaves beta, because a version without
+it becomes the default `pip install betwatch` for 1.x users. After that,
+`tools/release.sh --stable` cuts `2026.12.24`, then
+`2026.12.24.1` for a second release that day.
 
 The script bumps `src/betwatch/__about__.py`, prepends `CHANGELOG.md` from
 conventional commits with git-cliff, runs every gate, commits and tags. The tag

@@ -1,11 +1,11 @@
-## [2.0.0b11](https://github.com/betwatch/betwatch-sdk-python/releases/tag/v2.0.0b11) - 2026-12-25
+## [2026.12.25b1](https://github.com/betwatch/betwatch-sdk-python/releases/tag/v2026.12.25b1) - 2026-12-25
 
 Targets Public API `2026.12.24.3` (CalVer contract, wire-compatible with `2.13.0`).
 
 ### Features
 
 - Add sync + async `client.snapshot_all(scope)` (auto-paginated merged `ScopeSnapshot`) and `client.watch_scope(scope)` (`ScopeWatch` / `AsyncScopeWatch` with automatic pagination, `follow()`, and `ResyncRequired`/`resync_token` recovery).
-- Add O(1) index-backed trading & lookup helpers on `EventSnapshot` and `ScopeSnapshot`: `active_entrants()`, `entrant_for()`, `market_for()`, `coverage_for()`, `exchange_market()`, `best_lay()`, `prices_by_source()`, `market_overround()`, plus `ScopeSnapshot.event_for()`, `best_price()`, `lowest_price()`, `price()`, denormalized `ScopeSnapshot.to_records()`, and `Odds.spread`.
+- Add O(1) index-backed trading & lookup helpers on `EventSnapshot` and `ScopeSnapshot`: `active_entrants()`, `entrant_for()`, `market_for()`, `coverage_for()`, `exchange_market()`, `best_lay()`, `prices_by_source()`, `market_overround()`, plus `ScopeSnapshot.event_for()`, `best_price()`, `lowest_price()`, `price()`, denormalized `ScopeSnapshot.to_records()`, `Odds.spread`, and `client.api_version` (`X-API-Version`).
 
 ### Performance
 
@@ -15,6 +15,13 @@ Targets Public API `2026.12.24.3` (CalVer contract, wire-compatible with `2.13.0
 
 - **streaming**: Honor bounded `client.max_retries` on retryable initial-connect statuses (`503`, `429`) and cap initial-connect `TransportError` retries when `reconnect=True`; align pre-sync clean EOF (when no provisional frames were yielded) with `MAX_BOOTSTRAP_RESTARTS`.
 - **examples**: Update `examples/first_full_book.py` to use `snapshot_all()`, pass `frames=("odds", "coverage")`, and fix the `book.full` docstring.
+
+## [2026.12.24b1](https://github.com/betwatch/betwatch-sdk-python/releases/tag/v2026.12.24b1) - 2026-12-24
+
+### Features
+
+- Version releases by date ([b9c35cf](https://github.com/betwatch/betwatch-sdk-python/commit/b9c35cf008a6ebd3c861bb6988a006d743cc42f0))
+- Use CalVer without a suffix on the day's first release ([79ef141](https://github.com/betwatch/betwatch-sdk-python/commit/79ef141317d5697df9cf7e3e0ad1776e04346c04))
 
 ## [2.0.0b10](https://github.com/betwatch/betwatch-sdk-python/releases/tag/v2.0.0b10) - 2026-12-24
 

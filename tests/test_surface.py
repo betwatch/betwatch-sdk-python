@@ -7,7 +7,9 @@ from betwatch import Betwatch, FilterRequiredError, NotFoundError, __version__
 
 
 def test_version_is_prerelease() -> None:
-    assert re.fullmatch(r"2\.0\.0(a|b|rc)\d+", __version__), __version__
+    assert re.fullmatch(
+        r"2\.0\.0b10|20\d\d\.[1-9]\d?\.[1-9]\d?(\.[1-9]\d*)?b[1-9]\d*", __version__
+    ), __version__
 
 
 def test_no_graphql_get_races_surface() -> None:

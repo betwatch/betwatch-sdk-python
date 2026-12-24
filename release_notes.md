@@ -1,4 +1,4 @@
-## [2.0.0b11] - 2026-12-25
+## [2026.12.25b1] - 2026-12-25
 
 Targets Public API `2026.12.24.3` (CalVer contract, wire-compatible with `2.13.0`).
 
