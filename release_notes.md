@@ -1,6 +1,6 @@
 ## [2.0.0b10] - 2026-12-24
 
-Targets Public API `2.11.0` (**breaking release**). See the [API 2.11.0 Migration Guide](https://beta.betwatch.com/docs/api/migration-2-11) for complete before/after REST, SSE, MCP, and Python SDK upgrade instructions.
+Targets Public API `2.13.0` (**breaking release**). See the [API 2.13.0 Migration Guide](https://beta.betwatch.com/docs/api/migration-2-13) for complete before/after REST, SSE, MCP, and Python SDK upgrade instructions.
 
 ### Breaking
 
