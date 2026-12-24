@@ -3,16 +3,16 @@
 # conventional commits, and run every gate. Pushing the tag publishes it.
 #
 #   tools/release.sh            # beta: 2026.12.24b1, then b2 the same day
-#   tools/release.sh --stable   # stable: 2026.12.24.1, then .2 the same day
+#   tools/release.sh --stable   # stable: 2026.12.24, then .1 the same day
 #
-# The version is today's date in Brisbane plus that day's release number.
+# Versions are CalVer (https://calver.org) YYYY.M.D[.N], dated in Brisbane.
 # Months and days are not zero-padded because PyPI strips the padding.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 case "${1:-}" in
-    "") sep=b ;;
-    --stable) sep=. ;;
+    "") beta=1 ;;
+    --stable) beta= ;;
     *) echo "usage: tools/release.sh [--stable]" >&2; exit 1 ;;
 esac
 
@@ -20,10 +20,18 @@ esac
 # --no-prune keeps local release tags that are not pushed yet.
 git fetch -q --no-prune --tags origin
 
+tagged() { git rev-parse -q --verify "refs/tags/v$1" >/dev/null; }
 today=$(TZ=Australia/Brisbane date +%Y.%-m.%-d)
-n=1
-while git rev-parse -q --verify "refs/tags/v$today$sep$n" >/dev/null; do n=$((n + 1)); done
-version="$today$sep$n"
+version=$today
+n=0
+while tagged "$version"; do n=$((n + 1)); version="$today.$n"; done
+# A beta leads to the next stable version, so it sorts after today's last one.
+if [[ -n $beta ]]; then
+    stable=$version
+    n=1
+    while tagged "${stable}b$n"; do n=$((n + 1)); done
+    version="${stable}b$n"
+fi
 tag="v$version"
 
 printf '__version__ = "%s"\n' "$version" > src/betwatch/__about__.py

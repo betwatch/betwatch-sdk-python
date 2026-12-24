@@ -108,7 +108,7 @@ Zero-wire-cost local formatters and margin helpers are built in:
 `to_american(3.2)`, `to_fractional(3.2)`, `implied_prob(3.2)`,
 `overround([1.91, 1.91])`, and `devig([1.3, 4.0], method="power")`.
 
-### Betfair results, tuple ladders, and price history (API 2026.12.24.3)
+### Betfair results, tuple ladders, and price history (API 2026.12.24.2)
 
 Exchange quotes carry `quote.exchange` (`ExchangeRunner`) with `(price, size)`
 tuple ladders in `back` and `lay`, runner `matched` in major units of
