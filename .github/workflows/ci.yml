@@ -58,3 +58,10 @@ jobs:
               assert hasattr(betwatch, name), name
           print(betwatch.Betwatch, betwatch.__version__)
           EOF
+      - name: Import after pip install --pre
+        run: |
+          # The README installs with --pre, which also lets pip pick pre-release
+          # dependencies. The lockfile hides those from every step above.
+          python -m venv "$RUNNER_TEMP/pre"
+          "$RUNNER_TEMP/pre/bin/pip" install --pre dist/*.whl
+          "$RUNNER_TEMP/pre/bin/python" -c "import betwatch; print(betwatch.__version__)"
