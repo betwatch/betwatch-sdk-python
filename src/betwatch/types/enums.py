@@ -141,6 +141,25 @@ class PriceKinds:
     UNKNOWN: Final = "unknown"
 
 
+UnavailableReason: TypeAlias = Literal[
+    "not_offered",
+    "stale",
+    "suspended",
+    "placeholder",
+    "race_closed",
+    "unknown",
+]
+
+
+class UnavailableReasons:
+    NOT_OFFERED: Final = "not_offered"
+    STALE: Final = "stale"
+    SUSPENDED: Final = "suspended"
+    PLACEHOLDER: Final = "placeholder"
+    RACE_CLOSED: Final = "race_closed"
+    UNKNOWN: Final = "unknown"
+
+
 ResyncReason: TypeAlias = Literal[
     "entity_merged",
     "stream_reset",

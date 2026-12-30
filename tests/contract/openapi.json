@@ -262,6 +262,40 @@
         ],
         "type": "object"
       },
+      "PublicCompetitorForm": {
+        "additionalProperties": false,
+        "properties": {
+          "historyFrom": {
+            "description": "With historyLimited, the start of the plan's race history. The 10 most recent starts are returned even when they are older.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "historyLimited": {
+            "description": "True when the plan's race history hides older starts. The runner has raced more than this response shows.",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicCompetitorRun"
+            },
+            "type": "array"
+          },
+          "next": {
+            "type": "string"
+          },
+          "reportedRuns": {
+            "description": "Runs and trials bookmakers' form guides report that Betwatch has no race for, newest first. First page only, back to that page's oldest start.",
+            "items": {
+              "$ref": "#/components/schemas/PublicReportedRun"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "PublicCompetitorRef": {
         "additionalProperties": false,
         "properties": {
@@ -342,6 +376,11 @@
               "null"
             ]
           },
+          "firstSplit": {
+            "description": "This runner's first sectional in seconds.",
+            "format": "double",
+            "type": "number"
+          },
           "number": {
             "format": "int64",
             "type": "integer"
@@ -350,9 +389,19 @@
             "format": "int64",
             "type": "integer"
           },
+          "runTime": {
+            "description": "This runner's time in seconds.",
+            "format": "double",
+            "type": "number"
+          },
           "scheduledStartAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "settlingPosition": {
+            "description": "Position after the start, once the field settled.",
+            "format": "int64",
+            "type": "integer"
           },
           "startingPrice": {
             "description": "Official starting price only. Null when not supplied; never substituted with a last bookmaker quote.",
@@ -362,8 +411,24 @@
               "null"
             ]
           },
+          "trackCondition": {
+            "type": "string"
+          },
           "venue": {
             "$ref": "#/components/schemas/PublicVenue"
+          },
+          "weightKg": {
+            "format": "double",
+            "type": "number"
+          },
+          "winner": {
+            "description": "The winner's name as the form source wrote it.",
+            "type": "string"
+          },
+          "winnerTime": {
+            "description": "The winner's time in seconds.",
+            "format": "double",
+            "type": "number"
           },
           "winningMargin": {
             "description": "Source-declared margin in lengths only: the winning margin to second when this runner won, otherwise the beaten margin to the winner. Null when unavailable or distanced.",
@@ -1153,6 +1218,13 @@
               "$ref": "#/components/schemas/PublicSelectionSummary"
             },
             "type": "array"
+          },
+          "unavailable": {
+            "description": "Why a price kind has no rows in summary.",
+            "items": {
+              "$ref": "#/components/schemas/PublicUnavailablePrices"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -1190,7 +1262,7 @@
             "type": "boolean"
           },
           "currency": {
-            "description": "ISO 4217 currency (e.g. GBP) governing matched and all runner ladder sizes.",
+            "description": "ISO 4217 currency of matched and every runner ladder size. Always GBP for Betfair, including Australian and New Zealand races. GET /v2/sources gives Betfair's rates for other currencies in exchangeRates.",
             "type": "string"
           },
           "discountAllowed": {
@@ -1319,7 +1391,7 @@
             "type": "array"
           },
           "matched": {
-            "description": "Total matched volume on this selection in major units of PublicCoverage.exchange.currency.",
+            "description": "Total matched volume on this selection in major units of PublicCoverage.exchange.currency (always GBP for Betfair).",
             "format": "double",
             "type": "number"
           },
@@ -1414,27 +1486,6 @@
         },
         "type": "object"
       },
-      "PublicListPublicCompetitorRun": {
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/PublicCompetitorRun"
-            },
-            "type": "array"
-          },
-          "next": {
-            "type": "string"
-          },
-          "previous": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "type": "object"
-      },
       "PublicListPublicEntrant": {
         "additionalProperties": false,
         "properties": {
@@ -1483,6 +1534,27 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/PublicMeeting"
+            },
+            "type": "array"
+          },
+          "next": {
+            "type": "string"
+          },
+          "previous": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "PublicListPublicRaceRunners": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicRaceRunners"
             },
             "type": "array"
           },
@@ -1935,7 +2007,7 @@
           },
           "exchange": {
             "$ref": "#/components/schemas/PublicExchangeRunner",
-            "description": "Runner/selection-level exchange ladders and SP. Present ONLY when kind==exchange."
+            "description": "Runner/selection-level exchange ladders and SP. Ladder levels are [price, size]; sizes are in PublicCoverage.exchange.currency (always GBP for Betfair, never AUD). Present ONLY when kind==exchange."
           },
           "firstSeen": {
             "$ref": "#/components/schemas/PublicOddsHistoryItem",
@@ -2276,6 +2348,284 @@
         ],
         "type": "object"
       },
+      "PublicRaceRunners": {
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "type": "string"
+          },
+          "distanceMeters": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "eventId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "runners": {
+            "description": "Shortest price first. Absent when no runner has a fixed win price.",
+            "items": {
+              "$ref": "#/components/schemas/PublicRankedRunner"
+            },
+            "type": "array"
+          },
+          "scheduledStartAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sport": {
+            "type": "string"
+          },
+          "unavailable": {
+            "$ref": "#/components/schemas/PublicUnavailablePrices",
+            "description": "Why the race has no runners listed."
+          },
+          "unpricedRunners": {
+            "description": "Runners still in the race without a price. When present, one of them could be shorter than the runners listed.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "eventId",
+          "name",
+          "sport",
+          "scheduledStartAt"
+        ],
+        "type": "object"
+      },
+      "PublicRankedRunner": {
+        "additionalProperties": false,
+        "properties": {
+          "barrier": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "best": {
+            "description": "Best fixed win price.",
+            "format": "double",
+            "type": "number"
+          },
+          "bestSourceIds": {
+            "description": "Sources offering the best price, at most three.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "checkedAt": {
+            "description": "The latest source check behind the price.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "competitorId": {
+            "type": "string"
+          },
+          "entrantId": {
+            "type": "string"
+          },
+          "form": {
+            "description": "The card's form string, most recent run last. It can predate the runner's latest start.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "price": {
+            "description": "Median fixed win price across sources.",
+            "format": "double",
+            "type": "number"
+          },
+          "rank": {
+            "description": "1 is the favourite. Tied runners share a rank.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sourceCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "starts": {
+            "description": "With starts, runs before this race, newest first. Fewer than asked for means no source reported more.",
+            "items": {
+              "$ref": "#/components/schemas/PublicRecentStart"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rank",
+          "number",
+          "name",
+          "entrantId",
+          "competitorId",
+          "price",
+          "best",
+          "bestSourceIds",
+          "sourceCount",
+          "checkedAt"
+        ],
+        "type": "object"
+      },
+      "PublicRecentStart": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "description": "Venue-local date, YYYY-MM-DD.",
+            "type": "string"
+          },
+          "distanceMeters": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fieldSize": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "finish": {
+            "description": "Absent when no placing was reported.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "firstSplit": {
+            "description": "Seconds.",
+            "format": "double",
+            "type": "number"
+          },
+          "reported": {
+            "description": "True when a bookmaker's form guide is the only source.",
+            "type": "boolean"
+          },
+          "runTime": {
+            "description": "Seconds.",
+            "format": "double",
+            "type": "number"
+          },
+          "startingPrice": {
+            "format": "double",
+            "type": "number"
+          },
+          "venue": {
+            "type": "string"
+          },
+          "winningMargin": {
+            "description": "Lengths to second when it won, otherwise to the winner.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "date"
+        ],
+        "type": "object"
+      },
+      "PublicReportedRun": {
+        "additionalProperties": false,
+        "properties": {
+          "class": {
+            "type": "string"
+          },
+          "date": {
+            "description": "Venue-local date, YYYY-MM-DD.",
+            "type": "string"
+          },
+          "distanceMeters": {
+            "description": "Null when not reported.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "fieldSize": {
+            "description": "Null when not reported.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "finish": {
+            "description": "Null when not reported.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "firstSplit": {
+            "description": "This runner's first sectional in seconds.",
+            "format": "double",
+            "type": "number"
+          },
+          "runTime": {
+            "description": "This runner's time in seconds.",
+            "format": "double",
+            "type": "number"
+          },
+          "settlingPosition": {
+            "description": "Position after the start, once the field settled.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "startingPrice": {
+            "description": "Null when not reported.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "trackCondition": {
+            "type": "string"
+          },
+          "trial": {
+            "description": "True for a trial, which is not a start.",
+            "type": "boolean"
+          },
+          "venue": {
+            "description": "Track name or code as the form source wrote it.",
+            "type": "string"
+          },
+          "weightKg": {
+            "format": "double",
+            "type": "number"
+          },
+          "winner": {
+            "description": "The winner's name as the form source wrote it.",
+            "type": "string"
+          },
+          "winnerTime": {
+            "description": "The winner's time in seconds.",
+            "format": "double",
+            "type": "number"
+          },
+          "winningMargin": {
+            "description": "In lengths, as on items. Null when not reported.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "date",
+          "trial",
+          "distanceMeters",
+          "finish",
+          "fieldSize",
+          "startingPrice",
+          "winningMargin"
+        ],
+        "type": "object"
+      },
       "PublicResultEntrant": {
         "additionalProperties": false,
         "properties": {
@@ -2455,6 +2805,14 @@
           "eventId": {
             "type": "string"
           },
+          "exchangeRates": {
+            "additionalProperties": {
+              "format": "double",
+              "type": "number"
+            },
+            "description": "Betfair only. Betfair's own conversion rates: units of each ISO 4217 currency per 1 unit of currency (GBP). Multiply Betfair sizes and matched amounts by the rate to convert them. Refreshed hourly; omitted while unavailable.",
+            "type": "object"
+          },
           "id": {
             "type": "string"
           },
@@ -2488,11 +2846,12 @@
             "type": "string"
           },
           "status": {
-            "description": "With event: active if Betwatch has a source observation for that race, inactive otherwise. Without event: unknown.",
+            "description": "Without event: active if Betwatch received or confirmed prices from the source in the past 15 minutes, inactive if it did not, degraded if price checks are failing or stale so prices may lag, unknown if there is no recent data. With event: active if Betwatch has a source observation for that race, inactive otherwise.",
             "enum": [
               "unknown",
               "active",
-              "inactive"
+              "inactive",
+              "degraded"
             ],
             "type": "string"
           }
@@ -2569,6 +2928,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "rollup": {
+            "format": "double",
+            "type": "number"
           },
           "source": {
             "items": {
@@ -2730,6 +3093,40 @@
         ],
         "type": "object"
       },
+      "PublicUnavailablePrices": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "fixed",
+              "tote",
+              "exchange"
+            ],
+            "type": "string"
+          },
+          "newestCheckedAt": {
+            "description": "The latest source check of this kind.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "reason": {
+            "description": "not_offered: no source has an open price yet. stale: open prices exist but were checked longer ago than maxAge. suspended: every price is suspended or withdrawn. placeholder: the exchange market has not formed, so its offers are not a view of the race. race_closed: the race is no longer open for betting.",
+            "enum": [
+              "not_offered",
+              "stale",
+              "suspended",
+              "placeholder",
+              "race_closed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "reason"
+        ],
+        "type": "object"
+      },
       "PublicVenue": {
         "additionalProperties": false,
         "properties": {
@@ -2779,7 +3176,7 @@
   "info": {
     "description": "Racing and sports odds, prices, and results.\n\nAll endpoints are relative to this document's server URL and require an API key\nin the `X-API-Key` header. Errors are RFC 9457 problem documents carrying a\nstable `code` you can branch on. Collections are cursor-paginated:\nfollow `next` with `after` (either alone or alongside the same filters).\n\nThe intended workflow is snapshot, then follow: take current prices for the\nraces you care about with `GET /events/snapshot` (or one race with\n`GET /events/{id}/snapshot`, or compact comparisons with `GET /events/{id}/summary`),\nthen connect `GET /stream` with `snapshot=none` and the continuation's exact\nfilters and `cursor`. Apply ordered frames (fencing overlaps with monotonic\n`rev`) until the following `sync` frame before treating the REST baseline as\nreconciled. Quotes have no synthetic ID and are keyed by their natural composite\ntuple `(eventId, market, entrantId|outcomeKey, sourceId)`. Stream frames are\nunmetered, so following is cheaper and faster than polling.\n\nEmpty collections are always `[]`, never `null`.\n\nNew fields and new endpoints can appear without a new version. Ignore fields\nyou do not recognise.",
     "title": "Betwatch Racing API",
-    "version": "2026.12.24.3"
+    "version": "2026.12.30.1"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -7993,7 +8390,7 @@
     },
     "/competitors/{id}/form": {
       "get": {
-        "description": "Past starts, newest first, with venue, distance, class, barrier and known finish/field size. Defaults to 10. Only races with a reported jump or placings count as starts; scratchings and upcoming entries are excluded. Null finish, startingPrice or winningMargin means unknown, never zero. Pass `after` alone or repeat the same ID and time filters to page.",
+        "description": "Past starts, newest first, with venue, distance, class, barrier and known finish/field size. Defaults to 10. Only races with a reported jump or placings count as starts; scratchings and upcoming entries are excluded. Null finish, startingPrice or winningMargin means unknown, never zero. The 10 most recent starts ignore your plan's race history limit. `historyLimited` says the plan hides older ones. `reportedRuns` lists runs bookmakers report that Betwatch has no race for. Pass `after` alone or repeat the same ID and time filters to page.",
         "operationId": "getCompetitorForm",
         "parameters": [
           {
@@ -8053,7 +8450,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PublicListPublicCompetitorRun"
+                  "$ref": "#/components/schemas/PublicCompetitorForm"
                 }
               }
             },
@@ -12827,6 +13224,19 @@
             }
           },
           {
+            "description": "Smallest exchange offer worth quoting, in the exchange currency (GBP for Betfair). Smaller offers join the next price until enough is available there, as on Betfair's site. An open quote can then have no back or lay. Applied before depth. Zero or omitted returns every offer.",
+            "explode": false,
+            "in": "query",
+            "name": "rollup",
+            "schema": {
+              "description": "Smallest exchange offer worth quoting, in the exchange currency (GBP for Betfair). Smaller offers join the next price until enough is available there, as on Betfair's site. An open quote can then have no back or lay. Applied before depth. Zero or omitted returns every offer.",
+              "format": "double",
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "pool",
@@ -15278,6 +15688,19 @@
             }
           },
           {
+            "description": "Smallest exchange offer worth quoting, in the exchange currency (GBP for Betfair). Smaller offers join the next price until enough is available there, as on Betfair's site. An open quote can then have no back or lay. Applied before depth. Zero or omitted returns every offer.",
+            "explode": false,
+            "in": "query",
+            "name": "rollup",
+            "schema": {
+              "description": "Smallest exchange offer worth quoting, in the exchange currency (GBP for Betfair). Smaller offers join the next price until enough is available there, as on Betfair's site. An open quote can then have no back or lay. Applied before depth. Zero or omitted returns every offer.",
+              "format": "double",
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
             "description": "Use dividends for tote pool payouts, profile for runner form and breeding, notes for editorial comments, history for price fluctuations, or firstFull for coverage.book.firstFull. Coverage is always returned.",
             "explode": false,
             "in": "query",
@@ -15298,12 +15721,12 @@
             }
           },
           {
-            "description": "A single-use waiver from an entity_merged resync frame. This route counts the path id, source, market, marketKind, outcome, and mainOnly filters (ignoring depth, pool, include, and resyncToken). A valid token for this account waives this snapshot, including extra units, when that scope is the same as or narrower than the stream that issued the token. A wider snapshot is charged normally. Reuse, expiry, another account, or an account already over quota is charged normally.",
+            "description": "A single-use waiver from an entity_merged resync frame. This route counts the path id, source, market, marketKind, outcome, and mainOnly filters (ignoring depth, rollup, pool, include, and resyncToken). A valid token for this account waives this snapshot, including extra units, when that scope is the same as or narrower than the stream that issued the token. A wider snapshot is charged normally. Reuse, expiry, another account, or an account already over quota is charged normally.",
             "explode": false,
             "in": "query",
             "name": "resyncToken",
             "schema": {
-              "description": "A single-use waiver from an entity_merged resync frame. This route counts the path id, source, market, marketKind, outcome, and mainOnly filters (ignoring depth, pool, include, and resyncToken). A valid token for this account waives this snapshot, including extra units, when that scope is the same as or narrower than the stream that issued the token. A wider snapshot is charged normally. Reuse, expiry, another account, or an account already over quota is charged normally.",
+              "description": "A single-use waiver from an entity_merged resync frame. This route counts the path id, source, market, marketKind, outcome, and mainOnly filters (ignoring depth, rollup, pool, include, and resyncToken). A valid token for this account waives this snapshot, including extra units, when that scope is the same as or narrower than the stream that issued the token. A wider snapshot is charged normally. Reuse, expiry, another account, or an account already over quota is charged normally.",
               "type": "string"
             }
           },
@@ -16454,7 +16877,7 @@
     },
     "/events/{id}/summary": {
       "get": {
-        "description": "Point-in-time cross-source price comparison for one event: best price and tied best sources, median, source count, and check times per selection, market, and price kind. Only open quotes checked within `maxAge` (default 120s; explicit `0` disables) qualify. Add `include=coverage` or `include=firstFull` for coverage.",
+        "description": "Point-in-time cross-source price comparison for one event: best price and tied best sources, median, source count, and check times per selection, market, and price kind. Only open quotes checked within `maxAge` (default 120s; explicit `0` disables) qualify. When a price kind has no rows, `unavailable` says why. Add `include=coverage` or `include=firstFull` for coverage.",
         "operationId": "getEventSummary",
         "parameters": [
           {
@@ -16531,6 +16954,19 @@
             "name": "mainOnly",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Smallest exchange offer worth quoting, in the exchange currency (GBP for Betfair). Smaller offers join the next price until enough is available there, as on Betfair's site. An open quote can then have no back or lay. Applied before depth. Zero or omitted returns every offer.",
+            "explode": false,
+            "in": "query",
+            "name": "rollup",
+            "schema": {
+              "description": "Smallest exchange offer worth quoting, in the exchange currency (GBP for Betfair). Smaller offers join the next price until enough is available there, as on Betfair's site. An open quote can then have no back or lay. Applied before depth. Zero or omitted returns every offer.",
+              "format": "double",
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
             }
           },
           {
@@ -19943,7 +20379,7 @@
     },
     "/odds": {
       "get": {
-        "description": "A page of prices plus `coverage` for the whole matching set of events, not just the page. Needs an `event`, `entrant`, `meeting`, `venue`, or `competition` filter. Quotes are identified by natural key `(eventId, market, entrantId|outcomeKey, sourceId)`. With `event` or `entrant`, add `include=history` for fluctuations. Add `include=settled` (or a single-quote filter on `event` + `entrant`/`outcome` + `source`) to include settled/withdrawn quotes.",
+        "description": "A page of prices plus `coverage` for the whole matching set of events, not just the page. Needs an `event`, `entrant`, `meeting`, `venue`, or `competition` filter. Quotes are identified by natural key `(eventId, market, entrantId|outcomeKey, sourceId)`. With `event` or `entrant`, add `include=history` for fluctuations, and for the last fixed and tote prices of a scratched runner from before it was scratched (`status=withdrawn` with `lastPrice`). Add `include=settled` (or a single-quote filter on `event` + `entrant`/`outcome` + `source`) to include settled/withdrawn quotes.",
         "operationId": "listOdds",
         "parameters": [
           {
@@ -20142,6 +20578,19 @@
                 "top"
               ],
               "type": "string"
+            }
+          },
+          {
+            "description": "Smallest exchange offer worth quoting, in the exchange currency (GBP for Betfair). Smaller offers join the next price until enough is available there, as on Betfair's site. An open quote can then have no back or lay. Applied before depth. Zero or omitted returns every offer.",
+            "explode": false,
+            "in": "query",
+            "name": "rollup",
+            "schema": {
+              "description": "Smallest exchange offer worth quoting, in the exchange currency (GBP for Betfair). Smaller offers join the next price until enough is available there, as on Betfair's site. An open quote can then have no back or lay. Applied before depth. Zero or omitted returns every offer.",
+              "format": "double",
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
             }
           },
           {
@@ -21275,9 +21724,1240 @@
         ]
       }
     },
+    "/runners": {
+      "get": {
+        "description": "The shortest-priced runners in each race, in start-time order, with their recent starts. `top=1` returns favourites and `starts=5` adds each one's last five runs. Rank uses the median fixed win price. A race without one has no `runners`, and `unavailable` says why. Pick a day with `date` and `timezone`, or use `startFrom` and `startTo`.",
+        "operationId": "findRunners",
+        "parameters": [
+          {
+            "description": "Races on this calendar day in timezone, YYYY-MM-DD. Use instead of startFrom and startTo.",
+            "explode": false,
+            "in": "query",
+            "name": "date",
+            "schema": {
+              "description": "Races on this calendar day in timezone, YYYY-MM-DD. Use instead of startFrom and startTo.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IANA timezone for date, such as Australia/Brisbane. Required with date.",
+            "explode": false,
+            "in": "query",
+            "name": "timezone",
+            "schema": {
+              "description": "IANA timezone for date, such as Australia/Brisbane. Required with date.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC3339 with timezone. Defaults to now minus five minutes.",
+            "explode": false,
+            "in": "query",
+            "name": "startFrom",
+            "schema": {
+              "description": "RFC3339 with timezone. Defaults to now minus five minutes.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive RFC3339 upper bound with timezone.",
+            "explode": false,
+            "in": "query",
+            "name": "startTo",
+            "schema": {
+              "description": "Inclusive RFC3339 upper bound with timezone.",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "sport",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "country",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "meeting",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "venue",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "event",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Runners per race, shortest price first. 1 returns favourites. Runners tied on price share a rank and are all returned.",
+            "explode": false,
+            "in": "query",
+            "name": "top",
+            "schema": {
+              "default": 1,
+              "description": "Runners per race, shortest price first. 1 returns favourites. Runners tied on price share a rank and are all returned.",
+              "format": "int64",
+              "maximum": 4,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Recent starts to add to each runner, newest first.",
+            "explode": false,
+            "in": "query",
+            "name": "starts",
+            "schema": {
+              "default": 0,
+              "description": "Recent starts to add to each runner, newest first.",
+              "format": "int64",
+              "maximum": 10,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Ignore prices checked longer ago than this many seconds. 0, the default, keeps every open price: books check races that are hours away less often. See checkedAt.",
+            "explode": false,
+            "in": "query",
+            "name": "maxAge",
+            "schema": {
+              "default": 0,
+              "description": "Ignore prices checked longer ago than this many seconds. 0, the default, keeps every open price: books check races that are hours away less often. See checkedAt.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The previous page's next. Repeat top and starts with it.",
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "description": "The previous page's next. Repeat top and starts with it.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Races per page.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 25,
+              "description": "Races per page.",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "ETag values from earlier responses. A match returns 304 with no body; it is charged like the 200 it replaces.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicListPublicRaceRunners"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "Weak validator over the response body. Send it back in If-None-Match to get 304 Not Modified when nothing changed.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers state for each policy in RateLimit-Policy, e.g. `\"discovery\";r=599;t=1, \"monthly\";r=1999990;t=86400`. `r` is what remains and `t` the seconds until it resets.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as its release date `YYYY.M.D`. Later releases on the same day add `.1`, `.2` and so on. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Cost": {
+                "description": "Request units charged for this response (0 when waived or refunded).",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests per minute allowed for this class of request.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Limit": {
+                "description": "Request units included in the plan this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Remaining": {
+                "description": "Request units remaining this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Reset": {
+                "description": "When the monthly quota resets (RFC 3339).",
+                "schema": {
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Monthly-Used": {
+                "description": "Request units spent this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests still available in the current window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the short-window budget is full again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified: the representation still matches an ETag in If-None-Match.",
+            "headers": {
+              "ETag": {
+                "description": "Weak validator over the response body. Send it back in If-None-Match to get 304 Not Modified when nothing changed.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers state for each policy in RateLimit-Policy, e.g. `\"discovery\";r=599;t=1, \"monthly\";r=1999990;t=86400`. `r` is what remains and `t` the seconds until it resets.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as its release date `YYYY.M.D`. Later releases on the same day add `.1`, `.2` and so on. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Cost": {
+                "description": "Request units charged for this response (0 when waived or refunded).",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests per minute allowed for this class of request.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Limit": {
+                "description": "Request units included in the plan this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Remaining": {
+                "description": "Request units remaining this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Reset": {
+                "description": "When the monthly quota resets (RFC 3339).",
+                "schema": {
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Monthly-Used": {
+                "description": "Request units spent this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests still available in the current window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the short-window budget is full again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "Bad Request",
+            "headers": {
+              "RateLimit": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers state for each policy in RateLimit-Policy, e.g. `\"discovery\";r=599;t=1, \"monthly\";r=1999990;t=86400`. `r` is what remains and `t` the seconds until it resets.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as its release date `YYYY.M.D`. Later releases on the same day add `.1`, `.2` and so on. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Cost": {
+                "description": "Request units charged for this response (0 when waived or refunded).",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests per minute allowed for this class of request.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Limit": {
+                "description": "Request units included in the plan this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Remaining": {
+                "description": "Request units remaining this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Reset": {
+                "description": "When the monthly quota resets (RFC 3339).",
+                "schema": {
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Monthly-Used": {
+                "description": "Request units spent this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests still available in the current window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the short-window budget is full again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "RateLimit": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers state for each policy in RateLimit-Policy, e.g. `\"discovery\";r=599;t=1, \"monthly\";r=1999990;t=86400`. `r` is what remains and `t` the seconds until it resets.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as its release date `YYYY.M.D`. Later releases on the same day add `.1`, `.2` and so on. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Cost": {
+                "description": "Request units charged for this response (0 when waived or refunded).",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests per minute allowed for this class of request.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Limit": {
+                "description": "Request units included in the plan this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Remaining": {
+                "description": "Request units remaining this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Reset": {
+                "description": "When the monthly quota resets (RFC 3339).",
+                "schema": {
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Monthly-Used": {
+                "description": "Request units spent this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests still available in the current window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the short-window budget is full again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "RateLimit": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers state for each policy in RateLimit-Policy, e.g. `\"discovery\";r=599;t=1, \"monthly\";r=1999990;t=86400`. `r` is what remains and `t` the seconds until it resets.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as its release date `YYYY.M.D`. Later releases on the same day add `.1`, `.2` and so on. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Cost": {
+                "description": "Request units charged for this response (0 when waived or refunded).",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests per minute allowed for this class of request.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Limit": {
+                "description": "Request units included in the plan this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Remaining": {
+                "description": "Request units remaining this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Reset": {
+                "description": "When the monthly quota resets (RFC 3339).",
+                "schema": {
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Monthly-Used": {
+                "description": "Request units spent this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests still available in the current window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the short-window budget is full again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "Not Found",
+            "headers": {
+              "RateLimit": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers state for each policy in RateLimit-Policy, e.g. `\"discovery\";r=599;t=1, \"monthly\";r=1999990;t=86400`. `r` is what remains and `t` the seconds until it resets.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as its release date `YYYY.M.D`. Later releases on the same day add `.1`, `.2` and so on. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Cost": {
+                "description": "Request units charged for this response (0 when waived or refunded).",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests per minute allowed for this class of request.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Limit": {
+                "description": "Request units included in the plan this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Remaining": {
+                "description": "Request units remaining this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Reset": {
+                "description": "When the monthly quota resets (RFC 3339).",
+                "schema": {
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Monthly-Used": {
+                "description": "Request units spent this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests still available in the current window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the short-window budget is full again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "headers": {
+              "RateLimit": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers state for each policy in RateLimit-Policy, e.g. `\"discovery\";r=599;t=1, \"monthly\";r=1999990;t=86400`. `r` is what remains and `t` the seconds until it resets.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as its release date `YYYY.M.D`. Later releases on the same day add `.1`, `.2` and so on. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Cost": {
+                "description": "Request units charged for this response (0 when waived or refunded).",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests per minute allowed for this class of request.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Limit": {
+                "description": "Request units included in the plan this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Remaining": {
+                "description": "Request units remaining this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Reset": {
+                "description": "When the monthly quota resets (RFC 3339).",
+                "schema": {
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Monthly-Used": {
+                "description": "Request units spent this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests still available in the current window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the short-window budget is full again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "Not Acceptable",
+            "headers": {
+              "RateLimit": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers state for each policy in RateLimit-Policy, e.g. `\"discovery\";r=599;t=1, \"monthly\";r=1999990;t=86400`. `r` is what remains and `t` the seconds until it resets.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as its release date `YYYY.M.D`. Later releases on the same day add `.1`, `.2` and so on. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Cost": {
+                "description": "Request units charged for this response (0 when waived or refunded).",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests per minute allowed for this class of request.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Limit": {
+                "description": "Request units included in the plan this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Remaining": {
+                "description": "Request units remaining this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Reset": {
+                "description": "When the monthly quota resets (RFC 3339).",
+                "schema": {
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Monthly-Used": {
+                "description": "Request units spent this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests still available in the current window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the short-window budget is full again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type",
+            "headers": {
+              "RateLimit": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers state for each policy in RateLimit-Policy, e.g. `\"discovery\";r=599;t=1, \"monthly\";r=1999990;t=86400`. `r` is what remains and `t` the seconds until it resets.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as its release date `YYYY.M.D`. Later releases on the same day add `.1`, `.2` and so on. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Cost": {
+                "description": "Request units charged for this response (0 when waived or refunded).",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests per minute allowed for this class of request.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Limit": {
+                "description": "Request units included in the plan this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Remaining": {
+                "description": "Request units remaining this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Reset": {
+                "description": "When the monthly quota resets (RFC 3339).",
+                "schema": {
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Monthly-Used": {
+                "description": "Request units spent this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests still available in the current window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the short-window budget is full again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity",
+            "headers": {
+              "RateLimit": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers state for each policy in RateLimit-Policy, e.g. `\"discovery\";r=599;t=1, \"monthly\";r=1999990;t=86400`. `r` is what remains and `t` the seconds until it resets.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as its release date `YYYY.M.D`. Later releases on the same day add `.1`, `.2` and so on. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Cost": {
+                "description": "Request units charged for this response (0 when waived or refunded).",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests per minute allowed for this class of request.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Limit": {
+                "description": "Request units included in the plan this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Remaining": {
+                "description": "Request units remaining this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Reset": {
+                "description": "When the monthly quota resets (RFC 3339).",
+                "schema": {
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Monthly-Used": {
+                "description": "Request units spent this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests still available in the current window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the short-window budget is full again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "RateLimit": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers state for each policy in RateLimit-Policy, e.g. `\"discovery\";r=599;t=1, \"monthly\";r=1999990;t=86400`. `r` is what remains and `t` the seconds until it resets.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as its release date `YYYY.M.D`. Later releases on the same day add `.1`, `.2` and so on. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Cost": {
+                "description": "Request units charged for this response (0 when waived or refunded).",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests per minute allowed for this class of request.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Limit": {
+                "description": "Request units included in the plan this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Remaining": {
+                "description": "Request units remaining this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Reset": {
+                "description": "When the monthly quota resets (RFC 3339).",
+                "schema": {
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Monthly-Used": {
+                "description": "Request units spent this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests still available in the current window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the short-window budget is full again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "headers": {
+              "RateLimit": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers state for each policy in RateLimit-Policy, e.g. `\"discovery\";r=599;t=1, \"monthly\";r=1999990;t=86400`. `r` is what remains and `t` the seconds until it resets.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as its release date `YYYY.M.D`. Later releases on the same day add `.1`, `.2` and so on. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Cost": {
+                "description": "Request units charged for this response (0 when waived or refunded).",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests per minute allowed for this class of request.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Limit": {
+                "description": "Request units included in the plan this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Remaining": {
+                "description": "Request units remaining this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Reset": {
+                "description": "When the monthly quota resets (RFC 3339).",
+                "schema": {
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Monthly-Used": {
+                "description": "Request units spent this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests still available in the current window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the short-window budget is full again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "headers": {
+              "RateLimit": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers state for each policy in RateLimit-Policy, e.g. `\"discovery\";r=599;t=1, \"monthly\";r=1999990;t=86400`. `r` is what remains and `t` the seconds until it resets.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers policies applied to this request, e.g. `\"discovery\";q=600;w=60, \"monthly\";q=2000000`. `q` is the quota and `w` the window in seconds; the monthly quota follows the calendar and has no `w`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Seconds to wait before retrying. Present on rate_limited; on quota_exceeded it points at the monthly reset and retrying will not help.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-API-Version": {
+                "description": "API version that served the response, as its release date `YYYY.M.D`. Later releases on the same day add `.1`, `.2` and so on. Matches `info.version`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Cost": {
+                "description": "Request units charged for this response (0 when waived or refunded).",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests per minute allowed for this class of request.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Limit": {
+                "description": "Request units included in the plan this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Remaining": {
+                "description": "Request units remaining this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Monthly-Reset": {
+                "description": "When the monthly quota resets (RFC 3339).",
+                "schema": {
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Monthly-Used": {
+                "description": "Request units spent this month.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests still available in the current window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the short-window budget is full again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyHeader": []
+          }
+        ],
+        "summary": "Find favourites",
+        "tags": [
+          "Racing"
+        ]
+      }
+    },
     "/sources": {
       "get": {
-        "description": "Exact bookmaker, tote and exchange products with brand, region, currency, shared-feed pricingGroup, and capabilities. kind distinguishes fixed-odds products from tote and exchange products. Supply event for event-specific coverage/activity (and include=firstFull for book firstFull metadata). No global provider health or sport/country coverage is implied by catalogue membership.",
+        "description": "Exact bookmaker, tote and exchange products with brand, region, currency, shared-feed pricingGroup, and capabilities. kind distinguishes fixed-odds products from tote and exchange products. Supply event for event-specific coverage/activity (and include=firstFull for book firstFull metadata). status says whether each source's prices are flowing now; with event it covers that race only. Catalogue membership does not imply sport or country coverage.",
         "operationId": "listSources",
         "parameters": [
           {
@@ -22526,6 +24206,16 @@
                 "top"
               ],
               "type": "string"
+            }
+          },
+          {
+            "description": "Smallest exchange offer worth quoting, in the exchange currency (GBP for Betfair). Smaller offers join the next price until enough is available there, before `depth` and dedupe, so changes to offers too small to quote emit no frames. An open quote can then have no `back` or `lay`. Zero (default) sends every offer. Not part of the cursor scope.",
+            "in": "query",
+            "name": "rollup",
+            "schema": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
             }
           },
           {
@@ -25472,7 +27162,7 @@
   "servers": [
     {
       "description": "Betwatch API",
-      "url": "https://api.betwatch.com/v2"
+      "url": "https://api-beta.betwatch.com/v2"
     }
   ],
   "tags": [

@@ -1,5 +1,5 @@
 from .common import Money, NamedPerson, Parent, Pool, PriceLevel, to_dict, to_json, to_records
-from .competitor import Competitor, CompetitorForm, CompetitorRef, CompetitorRun
+from .competitor import Competitor, CompetitorForm, CompetitorRef, CompetitorRun, ReportedRun
 from .coverage import (
     Coverage,
     CoverageBook,
@@ -84,6 +84,8 @@ from .enums import (
     SummaryIncludeFlag,
     Surface,
     Surfaces,
+    UnavailableReason,
+    UnavailableReasons,
 )
 from .event import (
     CompetitionRef,
@@ -101,6 +103,7 @@ from .market import Market, MarketOutcome, MarketSubject
 from .meeting import Meeting, MeetingPage
 from .odds import ExchangeRunner, ExchangeSP, Odds, OddsHistoryItem, OddsPage, OpeningPrice
 from .page import Page
+from .runner import RaceRunners, RankedRunner, RecentStart, RunnersPage
 from .scope import RacingScope
 from .snapshot import EventSnapshot, ScopeSnapshot, StreamContinuation
 from .source import Source, SourcePage
@@ -121,10 +124,18 @@ from .stream import (
     UnknownFrame,
     iter_odds,
 )
-from .summary import EventSummary, PriceSummary, SelectionSummary
+from .summary import EventSummary, PriceSummary, SelectionSummary, UnavailablePrices
 from .venue import Venue, VenuePage
 
 __all__ = [
+    "RaceRunners",
+    "RankedRunner",
+    "RecentStart",
+    "ReportedRun",
+    "RunnersPage",
+    "UnavailablePrices",
+    "UnavailableReason",
+    "UnavailableReasons",
     "LIVE_EVENT_STATUSES",
     "RACING_SPORTS",
     "SETTLED_EVENT_STATUSES",

@@ -168,6 +168,30 @@ historical first-full book cards on REST. Filter `/v2/sources` by `region=`,
 `kind=`, or `pricing_group=`, and pass `main_only=True` to restrict snapshots
 and streams to main markets/lines.
 
+### Favourites and their recent runs
+
+`client.runners` ranks each race by median fixed win price. This lists a day's
+favourites with their last five runs:
+
+```python
+for race in client.runners.iter(
+    date="2026-12-31", timezone="Australia/Brisbane", sport="greyhound", starts=5
+):
+    if not race.runners:
+        print(race.name, race.unavailable.reason if race.unavailable else "no price")
+    for runner in race.runners:
+        print(race.name, runner.name, runner.price, [run.finish for run in runner.starts])
+```
+
+Pass `top=2` to `top=4` for more runners per race. Runners tied on price share a
+`rank` and are all returned. Each request costs 1 unit per 10 races, plus 1 per
+10 runners with `starts`.
+
+`client.competitors.form()` has the full detail. Every plan can read a runner's
+10 most recent starts. `form.history_limited` says when the plan hides older
+ones, and `form.reported_runs` lists runs that only bookmakers' form guides
+report. `iter_form()` yields starts only, so read `reported_runs` from `form()`.
+
 ### Is a source's card fully priced?
 
 With `include="coverage"` (or on any snapshot and on the stream's `coverage`

@@ -47,6 +47,7 @@ OPERATIONS = {
     "getEntrant": ("entrants", "retrieve"),
     "getCompetitor": ("competitors", "retrieve"),
     "getCompetitorForm": ("competitors", "form"),
+    "findRunners": ("runners", "list"),
     "listOdds": ("odds", "list"),
     "listMeetings": ("meetings", "list"),
     "getMeeting": ("meetings", "retrieve"),
@@ -72,7 +73,7 @@ def test_stream_racing_is_implemented() -> None:
 
 
 def test_operation_count_matches_the_contract() -> None:
-    assert len(OPERATIONS) + 1 == 16, "16 operations: 15 REST plus streamRacing"
+    assert len(OPERATIONS) + 1 == 17, "17 operations: 16 REST plus streamRacing"
 
 
 def test_every_collection_can_be_paged() -> None:
@@ -82,6 +83,7 @@ def test_every_collection_can_be_paged() -> None:
         "odds",
         "entrants",
         "meetings",
+        "runners",
         "venues",
         "sources",
     ):

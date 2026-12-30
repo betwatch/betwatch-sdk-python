@@ -482,6 +482,7 @@ def test_sdk_reads_every_filter_the_continuation_carries(spec: dict[str, Any]) -
     declared.discard("$schema")
     declared.discard("cursor")  # passed separately, not as a filter
     declared.discard("url")  # the same cursor and filters, pre-encoded as a request
+    declared.discard("rollup")  # the SDK never requests it, so no continuation carries it
     declared.discard("depth")  # handled separately as stream presentation depth
 
     scope = _continuation_scope(StreamContinuation(cursor="cur_1"))

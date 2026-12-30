@@ -50,6 +50,7 @@ and it is not charged. `watch()` does this for you.
 | Next open race | `races.next_open` |
 | One race card + prices | `client.events.snapshot(event_id)` then `card.quotes(runner)` / `card.best_price(runner)` / `card.price(runner, "sportsbet")` |
 | Compact price comparison | `client.events.summary(event_id, kind="fixed", market=["win", "place"])` |
+| Favourites and recent form | `client.runners.iter(date="2026-12-31", timezone="Australia/Brisbane", starts=5)`; `top=1` (default) is favourites |
 | Live updates | `client.watch(event_id)` or `client.follow(snapshot)` (defaults to `depth="top"`) |
 | Keep a card current | `card.apply(frame)` / `scope_snap.apply(frame)` (O(1) natural-key upsert with `rev` fencing) |
 | Pandas | `page.to_records()` / `snapshot.to_records()` then `DataFrame.from_records` |

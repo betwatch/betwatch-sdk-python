@@ -43,6 +43,8 @@ Operation ids map one-to-one onto resource methods:
 | `getSnapshot` | `client.snapshot` / `.snapshot_page` |
 | `listEntrants` / `getEntrant` | `client.entrants.list` / `.retrieve` |
 | `getCompetitor` | `client.competitors.retrieve` |
+| `getCompetitorForm` | `client.competitors.form` |
+| `findRunners` | `client.runners.list` |
 | `listOdds` / `getOdds` | `client.odds.list` / `.retrieve` |
 | `listMeetings` / `getMeeting` | `client.meetings.list` / `.retrieve` |
 | `listVenues` / `getVenue` | `client.venues.list` / `.retrieve` |

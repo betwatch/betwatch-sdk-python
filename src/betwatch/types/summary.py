@@ -6,7 +6,7 @@ from .common import Model
 from .competitor import CompetitorRef
 from .coverage import Coverage
 from .entrant import Entrant
-from .enums import MarketKey, PriceKind
+from .enums import MarketKey, PriceKind, UnavailableReason
 from .event import Event
 from .market import Market
 
@@ -38,6 +38,14 @@ class SelectionSummary(Model):
     prices: list[PriceSummary] = []
 
 
+class UnavailablePrices(Model):
+    """Why a price kind has no open price."""
+
+    kind: PriceKind
+    reason: UnavailableReason
+    newest_checked_at: datetime | None = None
+
+
 class EventSummary(Model):
     """Compact point-in-time price comparison (`GET /v2/events/{id}/summary`)."""
 
@@ -46,5 +54,6 @@ class EventSummary(Model):
     participants: list[CompetitorRef] = []
     markets: list[Market] = []
     summary: list[SelectionSummary] = []
+    unavailable: list[UnavailablePrices] = []
     max_age: int = 120
     coverage: list[Coverage] = []

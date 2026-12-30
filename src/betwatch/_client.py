@@ -59,6 +59,7 @@ from .resources.entrants import AsyncEntrants, Entrants
 from .resources.events import AsyncEvents, Events
 from .resources.meetings import AsyncMeetings, Meetings
 from .resources.odds import AsyncOddsResource, OddsResource
+from .resources.runners import AsyncRunners, Runners
 from .resources.sources import AsyncSources, Sources
 from .resources.venues import AsyncVenues, Venues
 from .types.enums import (
@@ -1441,6 +1442,7 @@ class Betwatch:
         self.meetings = Meetings(self)
         self.venues = Venues(self)
         self.competitors = Competitors(self)
+        self.runners = Runners(self)
         self.sources = Sources(self)
 
     def __repr__(self) -> str:
@@ -1771,6 +1773,7 @@ class AsyncBetwatch:
         self.meetings = AsyncMeetings(self)
         self.venues = AsyncVenues(self)
         self.competitors = AsyncCompetitors(self)
+        self.runners = AsyncRunners(self)
         self.sources = AsyncSources(self)
 
     def __repr__(self) -> str:

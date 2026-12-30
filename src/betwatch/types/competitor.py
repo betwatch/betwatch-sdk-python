@@ -53,7 +53,47 @@ class CompetitorRun(Model):
     field_size: int | None = None
     starting_price: float | None = None
     winning_margin: float | None = None
+    run_time: float | None = None
+    winner_time: float | None = None
+    first_split: float | None = None
+    settling_position: int | None = None
+    weight_kg: float | None = None
+    winner: str | None = None
+    track_condition: str | None = None
+
+
+class ReportedRun(Model):
+    """A run only bookmakers' form guides report, so it has no event ID."""
+
+    date: str
+    """Venue-local, YYYY-MM-DD."""
+    trial: bool = False
+    """A trial is not a start."""
+    venue: str | None = None
+    distance_meters: int | None = None
+    class_: str | None = msgspec.field(default=None, name="class")
+    finish: int | None = None
+    field_size: int | None = None
+    starting_price: float | None = None
+    winning_margin: float | None = None
+    run_time: float | None = None
+    winner_time: float | None = None
+    first_split: float | None = None
+    settling_position: int | None = None
+    weight_kg: float | None = None
+    winner: str | None = None
+    track_condition: str | None = None
 
 
 class CompetitorForm(Page[CompetitorRun]):
+    """One page of past starts.
+
+    `history_limited` means the plan hides older starts, from before
+    `history_from`. The 10 most recent starts are always returned.
+    `reported_runs` comes with the first page only.
+    """
+
     items: list[CompetitorRun] = []
+    reported_runs: list[ReportedRun] = []
+    history_limited: bool = False
+    history_from: datetime | None = None
