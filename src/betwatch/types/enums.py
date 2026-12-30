@@ -121,12 +121,13 @@ class SourceKinds:
     UNKNOWN: Final = "unknown"
 
 
-SourceStatus: TypeAlias = Literal["active", "inactive", "unknown"]
+SourceStatus: TypeAlias = Literal["active", "inactive", "degraded", "unknown"]
 
 
 class SourceStatuses:
     ACTIVE: Final = "active"
     INACTIVE: Final = "inactive"
+    DEGRADED: Final = "degraded"
     UNKNOWN: Final = "unknown"
 
 

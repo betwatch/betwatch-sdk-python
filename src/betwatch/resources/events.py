@@ -174,6 +174,7 @@ class Events:
         market_kind: Sequence[str] | str | None = None,
         main_only: bool | None = None,
         depth: OddsDepth | None = None,
+        rollup: float | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
         resync_token: str | None = None,
@@ -182,6 +183,8 @@ class Events:
 
         Always returns a non-nullable `stream` continuation for `client.follow(snapshot)`.
         `resync_token` waives the charge for a re-snapshot after a merge resync.
+        `rollup` joins exchange offers smaller than that amount (GBP for Betfair) to
+        the next price; `client.follow(snapshot)` keeps it.
         """
         return self._client._get(
             f"/v2/events/{path_segment(id)}/snapshot",
@@ -193,6 +196,7 @@ class Events:
                     market_kind=market_kind,
                     main_only=main_only,
                     depth=depth,
+                    rollup=rollup,
                     pool=pool,
                     include=include,
                 ),
@@ -212,6 +216,7 @@ class Events:
         market_kind: Sequence[str] | str | None = None,
         main_only: bool | None = None,
         max_age: int | None = None,
+        rollup: float | None = None,
         include: Sequence[SummaryIncludeFlag] | SummaryIncludeFlag | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
     ) -> EventSummary:
@@ -231,6 +236,7 @@ class Events:
                 market_kind=market_kind,
                 main_only=main_only,
                 max_age=max_age,
+                rollup=rollup,
                 include=include,
                 pool=pool,
             ),
@@ -343,6 +349,7 @@ class AsyncEvents:
         market_kind: Sequence[str] | str | None = None,
         main_only: bool | None = None,
         depth: OddsDepth | None = None,
+        rollup: float | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
         resync_token: str | None = None,
@@ -358,6 +365,7 @@ class AsyncEvents:
                     market_kind=market_kind,
                     main_only=main_only,
                     depth=depth,
+                    rollup=rollup,
                     pool=pool,
                     include=include,
                 ),
@@ -377,6 +385,7 @@ class AsyncEvents:
         market_kind: Sequence[str] | str | None = None,
         main_only: bool | None = None,
         max_age: int | None = None,
+        rollup: float | None = None,
         include: Sequence[SummaryIncludeFlag] | SummaryIncludeFlag | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
     ) -> EventSummary:
@@ -391,6 +400,7 @@ class AsyncEvents:
                 market_kind=market_kind,
                 main_only=main_only,
                 max_age=max_age,
+                rollup=rollup,
                 include=include,
                 pool=pool,
             ),

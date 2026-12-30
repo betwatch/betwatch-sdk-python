@@ -16,6 +16,9 @@ class Source(Model):
     region: str | None = None
     jurisdictions: list[str] = []
     currency: str | None = None
+    # Betfair only: units of each ISO 4217 currency per 1 unit of `currency` (GBP).
+    # Empty while Betwatch has no rates.
+    exchange_rates: dict[str, float] = {}
     pricing_group: str | None = None
     capabilities: list[str] = []
     pool: Pool | None = None

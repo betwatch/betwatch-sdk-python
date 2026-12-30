@@ -232,6 +232,22 @@ with client.follow(card) as live:
             print(frame.data.source_id, frame.data.selection, frame.data.price or frame.data.best_back)
 ```
 
+The best Betfair price is sometimes backed by a few pence. Pass `rollup` to a
+snapshot, `watch()`, `watch_scope()` or `stream()` with the smallest offer worth
+quoting, in GBP, and smaller offers join the next price, as on Betfair's site.
+`follow()` keeps the snapshot's `rollup`, so take a new snapshot to change it. An
+open quote can then have no back or lay.
+
+```python
+rate = client.sources.list(source="betfair")[0].exchange_rates.get("AUD")
+if rate:
+    card = client.events.snapshot(race.id, rollup=round(5 / rate, 2))  # A$5 or more
+```
+
+Betfair sizes and matched amounts are in GBP. Multiply them by `exchange_rates`
+to convert. `source.status` is `degraded` when Betwatch still follows a source but
+its price checks are failing or stale, so its prices may lag.
+
 To keep the card itself current, apply each frame to it.
 `card.apply(frame)` enforces monotonic `rev` fencing against stale replay
 frames, preserves `entrant.profile`, `entrant.notes`, and

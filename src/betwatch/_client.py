@@ -763,6 +763,7 @@ class Watch:
         market_kind: Sequence[str] | str | None = None,
         main_only: bool | None = None,
         depth: OddsDepth = DEFAULT_STREAM_DEPTH,
+        rollup: float | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
@@ -778,6 +779,7 @@ class Watch:
         self._market_kind = market_kind
         self._main_only = main_only
         self._depth: OddsDepth = depth
+        self._rollup = rollup
         self._pool: Sequence[RequestDividendPool] | RequestDividendPool | None = pool
         self._include: Sequence[IncludeFlag] | IncludeFlag | None = include
         self._frames = normalize_frames(frames)
@@ -824,6 +826,7 @@ class Watch:
                 market_kind=self._market_kind,
                 main_only=self._main_only,
                 depth=self._depth,
+                rollup=self._rollup,
                 pool=self._pool,
                 include=self._include,
                 resync_token=token,
@@ -905,6 +908,7 @@ class AsyncWatch:
         market_kind: Sequence[str] | str | None = None,
         main_only: bool | None = None,
         depth: OddsDepth = DEFAULT_STREAM_DEPTH,
+        rollup: float | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
@@ -920,6 +924,7 @@ class AsyncWatch:
         self._market_kind = market_kind
         self._main_only = main_only
         self._depth: OddsDepth = depth
+        self._rollup = rollup
         self._pool: Sequence[RequestDividendPool] | RequestDividendPool | None = pool
         self._include: Sequence[IncludeFlag] | IncludeFlag | None = include
         self._frames = normalize_frames(frames)
@@ -966,6 +971,7 @@ class AsyncWatch:
                 market_kind=self._market_kind,
                 main_only=self._main_only,
                 depth=self._depth,
+                rollup=self._rollup,
                 pool=self._pool,
                 include=self._include,
                 resync_token=token,
@@ -1055,6 +1061,7 @@ class ScopeWatch:
         *,
         limit: int | None = None,
         depth: OddsDepth = DEFAULT_STREAM_DEPTH,
+        rollup: float | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
@@ -1066,6 +1073,7 @@ class ScopeWatch:
         self._scope = scope
         self._limit = limit
         self._depth: OddsDepth = depth
+        self._rollup = rollup
         self._pool: Sequence[RequestDividendPool] | RequestDividendPool | None = pool
         self._include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = (
             include
@@ -1110,6 +1118,7 @@ class ScopeWatch:
                 self._scope,
                 limit=self._limit,
                 depth=self._depth,
+                rollup=self._rollup,
                 pool=self._pool,
                 include=self._include,
                 resync_token=token,
@@ -1186,6 +1195,7 @@ class AsyncScopeWatch:
         *,
         limit: int | None = None,
         depth: OddsDepth = DEFAULT_STREAM_DEPTH,
+        rollup: float | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
@@ -1197,6 +1207,7 @@ class AsyncScopeWatch:
         self._scope = scope
         self._limit = limit
         self._depth: OddsDepth = depth
+        self._rollup = rollup
         self._pool: Sequence[RequestDividendPool] | RequestDividendPool | None = pool
         self._include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = (
             include
@@ -1241,6 +1252,7 @@ class AsyncScopeWatch:
                 self._scope,
                 limit=self._limit,
                 depth=self._depth,
+                rollup=self._rollup,
                 pool=self._pool,
                 include=self._include,
                 resync_token=token,
@@ -1333,6 +1345,7 @@ def _stream_continuation(params: Mapping[str, Any], cursor: str) -> StreamContin
 
     frames = values("frames")
     depth: OddsDepth | None = params.get("depth")
+    rollup: float | None = params.get("rollup")
     main_only = bool(params.get("mainOnly"))
     continuation = StreamContinuation(
         cursor=cursor,
@@ -1351,10 +1364,11 @@ def _stream_continuation(params: Mapping[str, Any], cursor: str) -> StreamContin
         start_from=params.get("startFrom"),
         start_to=params.get("startTo"),
         depth=depth,
+        rollup=rollup,
         frames=frames,
     )
     # The same request the server's `stream.url` names: scope, snapshot=none
-    # and cursor, keys sorted (plus depth / SDK frame selection when set).
+    # and cursor, keys sorted (plus depth, rollup and SDK frame selection when set).
     query = {
         name: values(name)
         for name in (
@@ -1375,6 +1389,8 @@ def _stream_continuation(params: Mapping[str, Any], cursor: str) -> StreamContin
         query["mainOnly"] = ["true"]
     if depth:
         query["depth"] = [depth]
+    if rollup:
+        query["rollup"] = [str(rollup)]
     if frames:
         query["frames"] = frames
     for name in ("startFrom", "startTo"):
@@ -1504,6 +1520,7 @@ class Betwatch:
         *,
         limit: int | None = None,
         depth: OddsDepth | None = None,
+        rollup: float | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = None,
         resync_token: str | None = None,
@@ -1543,6 +1560,7 @@ class Betwatch:
                 start_to=scope.start_to,
                 limit=limit,
                 depth=depth,
+                rollup=rollup,
                 pool=pool,
                 include=include,
             )
@@ -1573,6 +1591,7 @@ class Betwatch:
         *,
         limit: int | None = None,
         depth: OddsDepth | None = None,
+        rollup: float | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = None,
         resync_token: str | None = None,
@@ -1582,6 +1601,7 @@ class Betwatch:
             scope,
             limit=limit,
             depth=depth,
+            rollup=rollup,
             pool=pool,
             include=include,
             resync_token=resync_token,
@@ -1605,7 +1625,8 @@ class Betwatch:
         scope cannot drift between the read and subscription. Persist
         ``stream.continuation`` and pass it here to resume after a restart.
         Defaults to ``depth="top"`` (or ``continuation.depth`` when set); pass
-        ``depth="full"`` for complete exchange ladders.
+        ``depth="full"`` for complete exchange ladders. ``rollup`` always comes
+        from the snapshot, because changing it needs a fresh one.
         """
         continuation = source if isinstance(source, StreamContinuation) else source.stream
         effective_frames = _resolve_follow_frames(continuation, frames)
@@ -1618,6 +1639,8 @@ class Betwatch:
             "depth": effective_depth,
             **_continuation_scope(continuation)._stream_filters(),
         }
+        if continuation.rollup:
+            params["rollup"] = continuation.rollup
         if effective_frames:
             params["frames"] = effective_frames
         return Stream(
@@ -1637,6 +1660,7 @@ class Betwatch:
         market_kind: Sequence[str] | str | None = None,
         main_only: bool | None = None,
         depth: OddsDepth = DEFAULT_STREAM_DEPTH,
+        rollup: float | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
@@ -1654,6 +1678,7 @@ class Betwatch:
             market_kind=market_kind,
             main_only=main_only,
             depth=depth,
+            rollup=rollup,
             pool=pool,
             include=include,
             frames=frames,
@@ -1669,6 +1694,7 @@ class Betwatch:
         *,
         limit: int | None = None,
         depth: OddsDepth = DEFAULT_STREAM_DEPTH,
+        rollup: float | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
@@ -1682,6 +1708,7 @@ class Betwatch:
             scope,
             limit=limit,
             depth=depth,
+            rollup=rollup,
             pool=pool,
             include=include,
             frames=frames,
@@ -1697,6 +1724,7 @@ class Betwatch:
         *,
         snapshot: SnapshotMode = "full",
         depth: OddsDepth = DEFAULT_STREAM_DEPTH,
+        rollup: float | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
         compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
         reconnect: bool = True,
@@ -1706,12 +1734,14 @@ class Betwatch:
         """Open `/v2/stream`. Prefer `watch()` or `follow(snapshot)`.
 
         Defaults to `depth="top"` for compact Betfair ticks; pass `depth="full"`
-        when complete exchange ladders are needed.
+        when complete exchange ladders are needed. `rollup` joins exchange offers
+        smaller than that amount (GBP for Betfair) to the next price.
         """
         effective_frames = normalize_frames(frames)
         params: dict[str, Any] = {
             "snapshot": snapshot,
             "depth": depth,
+            "rollup": rollup,
             **scope._stream_filters(),
         }
         if effective_frames:
@@ -1835,6 +1865,7 @@ class AsyncBetwatch:
         *,
         limit: int | None = None,
         depth: OddsDepth | None = None,
+        rollup: float | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = None,
         resync_token: str | None = None,
@@ -1859,6 +1890,7 @@ class AsyncBetwatch:
                 start_to=scope.start_to,
                 limit=limit,
                 depth=depth,
+                rollup=rollup,
                 pool=pool,
                 include=include,
             )
@@ -1883,6 +1915,7 @@ class AsyncBetwatch:
         *,
         limit: int | None = None,
         depth: OddsDepth | None = None,
+        rollup: float | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = None,
         resync_token: str | None = None,
@@ -1892,6 +1925,7 @@ class AsyncBetwatch:
             scope,
             limit=limit,
             depth=depth,
+            rollup=rollup,
             pool=pool,
             include=include,
             resync_token=resync_token,
@@ -1921,6 +1955,8 @@ class AsyncBetwatch:
             "depth": effective_depth,
             **_continuation_scope(continuation)._stream_filters(),
         }
+        if continuation.rollup:
+            params["rollup"] = continuation.rollup
         if effective_frames:
             params["frames"] = effective_frames
         return AsyncStream(
@@ -1940,6 +1976,7 @@ class AsyncBetwatch:
         market_kind: Sequence[str] | str | None = None,
         main_only: bool | None = None,
         depth: OddsDepth = DEFAULT_STREAM_DEPTH,
+        rollup: float | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[IncludeFlag] | IncludeFlag | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
@@ -1956,6 +1993,7 @@ class AsyncBetwatch:
             market_kind=market_kind,
             main_only=main_only,
             depth=depth,
+            rollup=rollup,
             pool=pool,
             include=include,
             frames=frames,
@@ -1971,6 +2009,7 @@ class AsyncBetwatch:
         *,
         limit: int | None = None,
         depth: OddsDepth = DEFAULT_STREAM_DEPTH,
+        rollup: float | None = None,
         pool: Sequence[RequestDividendPool] | RequestDividendPool | None = None,
         include: Sequence[ScopeSnapshotIncludeFlag] | ScopeSnapshotIncludeFlag | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
@@ -1984,6 +2023,7 @@ class AsyncBetwatch:
             scope,
             limit=limit,
             depth=depth,
+            rollup=rollup,
             pool=pool,
             include=include,
             frames=frames,
@@ -1999,6 +2039,7 @@ class AsyncBetwatch:
         *,
         snapshot: SnapshotMode = "full",
         depth: OddsDepth = DEFAULT_STREAM_DEPTH,
+        rollup: float | None = None,
         frames: Sequence[StreamFrameKind] | StreamFrameKind | None = None,
         compress: StreamCompression | None | _UseDefaultType = _USE_DEFAULT,
         reconnect: bool = True,
@@ -2009,6 +2050,7 @@ class AsyncBetwatch:
         params: dict[str, Any] = {
             "snapshot": snapshot,
             "depth": depth,
+            "rollup": rollup,
             **scope._stream_filters(),
         }
         if effective_frames:

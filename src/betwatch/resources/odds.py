@@ -33,6 +33,7 @@ class OddsResource:
         kind: Sequence[RequestPriceKind] | RequestPriceKind | None = None,
         max_age: int | None = None,
         depth: OddsDepth | None = None,
+        rollup: float | None = None,
         after: str | None = None,
         before: str | None = None,
         limit: int | None = None,
@@ -42,6 +43,9 @@ class OddsResource:
 
         Single-quote lookups pass the natural key filters:
         `client.odds.list(event=event_id, market="win", entrant=entrant_id, source="sportsbet")`
+
+        `rollup` joins exchange offers smaller than that amount (GBP for Betfair) to
+        the next price, so an open quote can have no back or lay.
         """
         if not (after or before) and not (event or entrant or meeting or venue or competition):
             raise FilterRequiredError(
@@ -65,6 +69,7 @@ class OddsResource:
                 kind=kind,
                 max_age=max_age,
                 depth=depth,
+                rollup=rollup,
                 after=after,
                 before=before,
                 limit=limit,
@@ -89,6 +94,7 @@ class OddsResource:
         kind: Sequence[RequestPriceKind] | RequestPriceKind | None = None,
         max_age: int | None = None,
         depth: OddsDepth | None = None,
+        rollup: float | None = None,
         limit: int | None = None,
         include: Sequence[OddsIncludeFlag] | OddsIncludeFlag | None = None,
     ) -> Iterator[Odds]:
@@ -119,6 +125,7 @@ class OddsResource:
                 kind=kind,
                 max_age=max_age,
                 depth=depth,
+                rollup=rollup,
                 limit=limit,
                 include=include,
                 after=after,
@@ -147,6 +154,7 @@ class AsyncOddsResource:
         kind: Sequence[RequestPriceKind] | RequestPriceKind | None = None,
         max_age: int | None = None,
         depth: OddsDepth | None = None,
+        rollup: float | None = None,
         after: str | None = None,
         before: str | None = None,
         limit: int | None = None,
@@ -174,6 +182,7 @@ class AsyncOddsResource:
                 kind=kind,
                 max_age=max_age,
                 depth=depth,
+                rollup=rollup,
                 after=after,
                 before=before,
                 limit=limit,
@@ -198,6 +207,7 @@ class AsyncOddsResource:
         kind: Sequence[RequestPriceKind] | RequestPriceKind | None = None,
         max_age: int | None = None,
         depth: OddsDepth | None = None,
+        rollup: float | None = None,
         limit: int | None = None,
         include: Sequence[OddsIncludeFlag] | OddsIncludeFlag | None = None,
     ) -> AsyncIterator[Odds]:
@@ -228,6 +238,7 @@ class AsyncOddsResource:
                 kind=kind,
                 max_age=max_age,
                 depth=depth,
+                rollup=rollup,
                 limit=limit,
                 include=include,
                 after=after,

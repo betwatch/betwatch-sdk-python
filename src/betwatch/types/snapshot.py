@@ -653,6 +653,7 @@ class StreamContinuation(Model):
     start_from: str | None = None
     start_to: str | None = None
     depth: ResponseOddsDepth | None = None
+    rollup: float | None = None
     frames: list[str] = []
     url: str | None = None
 
