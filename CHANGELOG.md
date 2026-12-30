@@ -1,3 +1,14 @@
+## [2026.12.30b1](https://github.com/betwatch/betwatch-sdk-python/releases/tag/v2026.12.30b1) - 2026-12-30
+
+### Features
+
+- **runners**: Find favourites and recent form in one request ([88963d6](https://github.com/betwatch/betwatch-sdk-python/commit/88963d699f3be5f7ba5c7f64bbb5009a7dfe03c5))
+- Skip tiny Betfair offers with rollup and convert exchange amounts ([d09379e](https://github.com/betwatch/betwatch-sdk-python/commit/d09379eeff91f7bf180aac114cd01918d0798904))
+
+### Build and CI
+
+- Import the wheel after pip install --pre ([8c048b4](https://github.com/betwatch/betwatch-sdk-python/commit/8c048b465cddbd5ddb4e0c5ef14ea660a2ad8172))
+
 ## [2026.12.25b1](https://github.com/betwatch/betwatch-sdk-python/releases/tag/v2026.12.25b1) - 2026-12-25
 
 Targets Public API `2026.12.24.3` (CalVer contract, wire-compatible with `2.13.0`).
